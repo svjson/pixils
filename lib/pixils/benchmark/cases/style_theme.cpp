@@ -1,4 +1,5 @@
 #include "../support/benchmark.h"
+#include <pixils/binding/pixils_namespace.h>
 #include <pixils/color.h>
 #include <pixils/context.h>
 #include <pixils/frame_events.h>
