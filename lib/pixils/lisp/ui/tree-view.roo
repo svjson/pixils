@@ -15,11 +15,8 @@
                            :b 3
                            :l 3})
 
-(defun adapter-fn [adapter key]
-  (get (or adapter {}) key))
-
 (defun call-adapter [adapter key node fallback]
-  (if-let [f (adapter-fn adapter key)]
+  (if-let [f (get adapter key)]
     (apply f [node])
     fallback))
 
@@ -28,7 +25,7 @@
                 :id
                 node
                 (if (and (map? node)
-                         (contains? node :id))
+                         (contains-key? node :id))
                   (:id node)
                   node)))
 
@@ -37,7 +34,7 @@
                 :value
                 node
                 (if (and (map? node)
-                         (contains? node :value))
+                         (contains-key? node :value))
                   (:value node)
                   (node-id adapter node))))
 
@@ -61,7 +58,7 @@
                 :expandable?
                 node
                 (and (map? node)
-                     (contains? node :children)
+                     (contains-key? node :children)
                      (not-empty? (:children node)))))
 
 (defun resolved-expanded-ids [expanded-ids]
@@ -236,10 +233,12 @@
             {:style {:width :fill
                      :height :fill}
              :content-size (tree-view-scroll-content-size state)
+             :content-size-spec (tree-view-scroll-content-size state)
              :content-height-explicit? (:explicit-row-height? state)
              :state {:offset (ui/bind-state :offset)
-                     :content-size (ui/bind-state :scroll-content-size)
-                     :content-state (ui/bind-state :content-state)}
+                     :content-size-spec
+                     (ui/project-state :scroll-content-size)
+                     :content-state (ui/project-state :content-state)}
              :scroll-x? false
              :scroll-y? :auto
              :step row-height
@@ -787,7 +786,7 @@
         computed-row-height (or row-height default-row-height)
         visible-rows (or visible-rows default-visible-rows)
         computed-content-width (or content-width 1)
-        managed-height? (not (contains? style :height))
+        managed-height? (not (contains-key? style :height))
         height (tree-view-visible-height rows
                                          computed-row-height
                                          visible-rows
@@ -839,19 +838,16 @@
                         [{:mode 'ui/tree-view-root
                           :id "tree-root"
                           :state {:roots (:roots base-state)
-                                  :adapter (ui/bind-state :adapter)
-                                  :expanded-ids (ui/bind-state :expanded-ids)
-                                  :selected-id (ui/bind-state :selected-id)
-                                  :disabled? (ui/bind-state :disabled?)
-                                  :row-height (ui/bind-state :row-height)
-                                  :computed-row-height
-                                  (ui/bind-state :computed-row-height)
-                                  :indent (ui/bind-state :indent)
-                                  :disclosure-width
-                                  (ui/bind-state :disclosure-width)
-                                  :item-child (ui/bind-state :item-child)
-                                  :stretch-items?
-                                  (ui/bind-state :stretch-items?)}
+                                  :adapter (ui/project-state :adapter)
+                                  :expanded-ids (ui/project-state :expanded-ids)
+                                  :selected-id (ui/project-state :selected-id)
+                                  :disabled? (ui/project-state :disabled?)
+                                  :row-height (ui/project-state :row-height)
+                                  :computed-row-height (ui/project-state :computed-row-height)
+                                  :indent (ui/project-state :indent)
+                                  :disclosure-width (ui/project-state :disclosure-width)
+                                  :item-child (ui/project-state :item-child)
+                                  :stretch-items? (ui/project-state :stretch-items?)}
                           :children (for [node (:roots base-state)]
                                       (tree-node-child-view
                                        node

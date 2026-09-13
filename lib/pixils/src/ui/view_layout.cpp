@@ -2019,6 +2019,10 @@ namespace Pixils::UI
 
       bool pass_changed = run_after_layout_hooks(view, runtime, hook_ctx, bounds);
       changed = pass_changed || changed;
+      if (pass_changed && pass_index == MAX_AFTER_LAYOUT_PASSES - 1)
+      {
+        PIXILS_BENCHMARK_COUNT(layout_pass_limit_hits);
+      }
       if (!pass_changed) break;
     }
 

@@ -110,6 +110,7 @@ namespace Pixils::Benchmark
       {MetricId::layout_after_layout_hook_state_changes,
        "layout_after_layout_hook_state_changes"},
       {MetricId::layout_passes, "layout_passes"},
+      {MetricId::layout_pass_limit_hits, "layout_pass_limit_hits"},
     }};
 
     constexpr std::size_t metric_index(MetricId id)

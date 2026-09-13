@@ -194,11 +194,11 @@
             {:style {:width :fill
                      :height :fill}
              :content-size content-size
+             :content-size-spec content-size
              :content-height-explicit? (:explicit-row-height? state)
              :ui-state {:offset (ui/bind-state :offset)
-                        :content-size (ui/project-state :scroll-content-size)
-                        :content-height-explicit?
-                        (ui/project-state :explicit-row-height?)
+                        :content-size-spec (ui/project-state :scroll-content-size)
+                        :content-height-explicit? (ui/project-state :explicit-row-height?)
                         :content-ui-state (ui/project-state :content-state)
                         :step (ui/project-state :computed-row-height)}
              :state {:content-state item-state-projection}
@@ -209,7 +209,7 @@
 
 (defun apply-item-height [child height]
   (if (or (nil? height)
-          (contains? (:style child) :height))
+          (contains-key? (:style child) :height))
     child
     (update child :style
             (fn [style]
@@ -242,7 +242,7 @@
         child (case (type-of provided)
                 "symbol" {:component provided}
                 :default provided)]
-    (if (contains? child :state)
+    (if (contains-key? child :state)
       child
       (assoc child :state option))))
 
@@ -406,7 +406,7 @@
                           :explicit-row-height? (some? (:row-height supplied-component))
                           :computed-row-height (:row-height supplied-component)
                           :auto-row-height?
-                          (if (contains? supplied-component :auto-row-height?)
+                          (if (contains-key? supplied-component :auto-row-height?)
                             (:auto-row-height? supplied-component)
                             (nil? (:row-height supplied-component)))})]
     (assoc component
@@ -422,7 +422,7 @@
     (cond-> {:mode 'ui/option-list
              :state (assoc state :component component)
              :children [(scroll-pane-for-state component)]}
-            (contains? opts :style) (assoc :style style)
+            (contains-key? opts :style) (assoc :style style)
             class (assoc :class class)
             ui-state (assoc :ui-state ui-state)
             state-policy (assoc :ui/state-policy state-policy))))

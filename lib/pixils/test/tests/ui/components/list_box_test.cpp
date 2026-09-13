@@ -1,5 +1,7 @@
 #include "../../render_fixture.h"
 
+#include <pixils/ui/view_layout.h>
+
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
 #include <gtest/gtest.h>
@@ -82,7 +84,57 @@ namespace
     auto y = Roo::Dict::get_property(offset, Roo::keyword("y"));
     return y && y->type != Roo::Value::Type::NIL ? y->num().get_int() : 0;
   }
+
+  bool layout_active_mode(Roo::Runtime& runtime, Pixils::Runtime::Session& session)
+  {
+    return Pixils::UI::layout_view_tree(session.active_mode,
+                                        {0,
+                                         0,
+                                         session.render_ctx.buffer_dim.w,
+                                         session.render_ctx.buffer_dim.h},
+                                        runtime,
+                                        session.hook_args.render_args[1]);
+  }
 } // namespace
+
+TEST_F(ListBoxTest, idle_list_box_layout_converges_without_state_changes)
+{
+  runtime.eval(R"(
+    (pixils/defmode root-mode
+      {:style {:width 200
+               :height 100
+               :layout {:direction :row}}
+       :children [(pixils.ui.list-box/make
+                   {:options [{:value :a :label "Alpha"}
+                              {:value :b :label "Beta"}]
+                    :style {:width 100
+                            :visible-rows 2}
+                    :row-height 10})
+                  (pixils.ui.list-box/make
+                   {:options [{:value :c :label "Gamma"}
+                              {:value :d :label "Delta"}]
+                    :style {:width 100
+                            :visible-rows 2}
+                    :row-height 10})]})
+  )");
+
+  session.push_mode("root-mode", Roo::Constant::NIL);
+  session.update_mode();
+  session.render_mode();
+
+  for (const auto& list_box : session.active_mode->children)
+  {
+    ASSERT_NE(list_box, nullptr);
+    ASSERT_FALSE(list_box->children.empty());
+    auto content_size = get_ui_state_key(list_box->children[0], "content-size");
+    ASSERT_NE(content_size, nullptr);
+    EXPECT_NE(Roo::Dict::get_property(content_size, Roo::keyword("w")), nullptr);
+    EXPECT_NE(Roo::Dict::get_property(content_size, Roo::keyword("h")), nullptr);
+  }
+
+  session.update_mode();
+  EXPECT_FALSE(layout_active_mode(runtime, session));
+}
 
 TEST_F(ListBoxTest, shrink_height_list_box_rebuilds_with_scrollbar_when_clamped)
 {
@@ -936,6 +988,7 @@ TEST_F(ListBoxTest, list_box_reconciles_rows_when_bound_options_change)
     Roo::Dict::get_property(content->children[3]->ui_state, Roo::keyword("value"));
   ASSERT_NE(last_value, nullptr);
   EXPECT_EQ(last_value->to_string(), ":d");
+  EXPECT_FALSE(layout_active_mode(runtime, session));
 }
 
 TEST_F(ListBoxTest, forced_selection_skips_disabled_items)

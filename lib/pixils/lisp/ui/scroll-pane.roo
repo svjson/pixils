@@ -163,16 +163,12 @@
   (let [style (or style {})]
     (cond-> style
       (and (= scroll-x? false)
-           (not (contains? style :width))) (assoc :width :auto)
+           (not (contains-key? style :width))) (assoc :width :auto)
       (and (= scroll-y? false)
-           (not (contains? style :height))) (assoc :height :auto))))
+           (not (contains-key? style :height))) (assoc :height :auto))))
 
 (defun scroll-pane-content-axis-explicit? [content-size key]
-  (and (some? content-size)
-       (contains? content-size key)))
-
-(defun scroll-pane-style-axis-explicit? [style key]
-  (contains? (or style {}) key))
+  (contains-key? content-size key))
 
 (defun scroll-pane-scroll-setting [value]
   (if (nil? value)
@@ -290,7 +286,8 @@
 
 (defun scroll-pane-measured-axis [state measured key explicit-key]
   (if (get state explicit-key)
-    (get-in state [:content-size key] 0)
+    (or (get-in state [:content-size-spec key])
+        (get-in state [:content-size key] 0))
     (get measured key 0)))
 
 (defun scroll-pane-clamped-offset [offset content-size viewport-size]
@@ -503,6 +500,7 @@
   "Keys owned by the ui/scroll-pane component state."
   [:offset
    :content-size
+   :content-size-spec
    :content-width-explicit?
    :content-height-explicit?
    :viewport-fill-width?
@@ -524,6 +522,7 @@
    :init-ui (fn [ui-state state ctx]
               (merge {:offset {:x 0 :y 0}
                       :content-size {:w 0 :h 0}
+                      :content-size-spec {}
                       :content-width-explicit? false
                       :content-height-explicit? false
                       :viewport-fill-width? true
@@ -557,7 +556,7 @@
 
 ;; Make function
 
-(defun make [{:keys [auto-scroll-y children class content-size content-state content-state-key content-width-explicit? content-height-explicit? offset scroll-x? scroll-y? state step style ui-state]}]
+(defun make [{:keys [auto-scroll-y children class content-size content-size-spec content-state content-state-key content-width-explicit? content-height-explicit? offset scroll-x? scroll-y? state step style ui-state]}]
   (let [scroll-x? (scroll-pane-scroll-setting scroll-x?)
         scroll-y? (scroll-pane-scroll-setting scroll-y?)
         effective-scroll-y? (scroll-pane-initial-scrollbar? scroll-y?)
@@ -567,10 +566,13 @@
         content-height-explicit? (if (nil? content-height-explicit?)
                                    (scroll-pane-content-axis-explicit? content-size :h)
                                    content-height-explicit?)
-        viewport-fill-width? (scroll-pane-style-axis-explicit? style :width)
-        viewport-fill-height? (scroll-pane-style-axis-explicit? style :height)
+        viewport-fill-width? (contains-key? style :width)
+        viewport-fill-height? (contains-key? style :height)
         component (merge {:offset (or offset {:x 0 :y 0})
                           :content-size (or content-size {:w 0 :h 0})
+                          :content-size-spec (or content-size-spec
+                                                 content-size
+                                                 {})
                           :content-width-explicit? content-width-explicit?
                           :content-height-explicit? content-height-explicit?
                           :viewport-fill-width? viewport-fill-width?

@@ -110,6 +110,7 @@ namespace Pixils::Benchmark
     layout_after_layout_hook_time_ns,
     layout_after_layout_hook_state_changes,
     layout_passes,
+    layout_pass_limit_hits,
     count,
   };
 

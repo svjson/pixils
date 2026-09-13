@@ -1,5 +1,7 @@
 #include "../../render_fixture.h"
 
+#include <pixils/ui/view_layout.h>
+
 #include <gtest/gtest.h>
 #include <roo/runtime/dict.h>
 #include <roo/runtime/value.h>
@@ -71,7 +73,40 @@ namespace
     auto y = get_key(offset, "y");
     return y ? y->num().get_int() : 0;
   }
+
+  bool layout_active_mode(Roo::Runtime& runtime, Pixils::Runtime::Session& session)
+  {
+    return Pixils::UI::layout_view_tree(session.active_mode,
+                                        {0,
+                                         0,
+                                         session.render_ctx.buffer_dim.w,
+                                         session.render_ctx.buffer_dim.h},
+                                        runtime,
+                                        session.hook_args.render_args[1]);
+  }
 } // namespace
+
+TEST_F(ScrollPaneTest, fill_width_tree_view_layout_converges_without_state_changes)
+{
+  runtime.eval(R"(
+    (pixils/defmode root-mode
+      {:style {:width 120 :height 80}
+       :children [(pixils.ui.tree-view/make
+                   {:roots [{:id :root
+                             :label "Root"}
+                            {:id :other
+                             :label "Other"}]
+                    :style {:width :fill :height 60}
+                    :row-height 18})]})
+  )");
+
+  session.push_mode("root-mode", Roo::Constant::NIL);
+  session.update_mode();
+  session.render_mode();
+  session.update_mode();
+
+  EXPECT_FALSE(layout_active_mode(runtime, session));
+}
 
 TEST_F(ScrollPaneTest, scroll_pane_offsets_content_inside_clipped_viewport)
 {
