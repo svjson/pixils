@@ -1313,7 +1313,7 @@ TEST_F(ListBoxTest, reorderable_list_box_emits_reorder_drop_event)
   EXPECT_EQ(Roo::Dict::get_property(reorder, Roo::keyword("drop-index"))->num().get_int(),
             3);
   EXPECT_EQ(Roo::Dict::get_property(reorder, Roo::keyword("value"))->to_string(), ":a");
-  EXPECT_EQ(selected->to_string(), "[]");
+  EXPECT_EQ(selected->to_string(), "[0]");
 }
 
 TEST_F(ListBoxTest, reorderable_list_box_placeholder_strategy_previews_drop)
@@ -1468,7 +1468,7 @@ TEST_F(ListBoxTest, reorderable_list_box_with_custom_row_emits_reorder_drop_even
   EXPECT_EQ(Roo::Dict::get_property(reorder, Roo::keyword("to-index"))->num().get_int(), 2);
 }
 
-TEST_F(ListBoxTest, clicking_selected_single_select_item_does_not_emit_change)
+TEST_F(ListBoxTest, list_box_selects_on_mouse_down_without_duplicate_change_on_mouse_up)
 {
   runtime.eval(R"(
     (pixils/defmode root-mode
@@ -1509,6 +1509,14 @@ TEST_F(ListBoxTest, clicking_selected_single_select_item_does_not_emit_change)
 
   input().mouse_down({5, 15});
   update_cycle();
+
+  selected = Roo::Dict::get_property(session.active_mode->state, Roo::keyword("selected"));
+  changes = Roo::Dict::get_property(session.active_mode->state, Roo::keyword("changes"));
+  ASSERT_NE(selected, nullptr);
+  ASSERT_NE(changes, nullptr);
+  EXPECT_EQ(selected->to_string(), "[1]");
+  EXPECT_EQ(changes->num().get_int(), 1);
+
   input().mouse_up({5, 15});
   update_cycle();
 

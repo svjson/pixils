@@ -61,7 +61,13 @@
    :init-ui sync-selected
    :update-ui sync-selected
    :on-mouse-down (fn [state event ctx]
-                    (ui/stop-propagation! event)
+                    (let [ui-state (-> ctx :view :ui-state)]
+                      (ui/stop-propagation! event)
+                      (unless (:disabled? ui-state)
+                        (ui/emit! (:view ctx)
+                                  :option-item/mouse-down
+                                  (assoc (event-payload ui-state ctx)
+                                         :button (:button event)))))
                     state)
    :on-click (fn [state event ctx]
                (let [ui-state (-> ctx :view :ui-state)]

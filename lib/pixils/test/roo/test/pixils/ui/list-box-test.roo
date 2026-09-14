@@ -114,11 +114,11 @@
           [:selected-indices]))))
 
 
-;;; pixils.ui.list-box/click-selection
+;;; pixils.ui.list-box/pointer-selection
 
-(deftest click-selection/excludes-disabled-options-from-shift-range
+(deftest pointer-selection/excludes-disabled-options-from-shift-range
   (is (= [0 2]
-         (list-box/click-selection
+         (list-box/pointer-selection
           {:options [{:value :a}
                      {:value :b :disabled? true}
                      {:value :c}]
@@ -129,18 +129,18 @@
            :shift? true
            :ctrl? false}))))
 
-(deftest click-selection/context-click-selects-an-unselected-item
+(deftest pointer-selection/context-click-selects-an-unselected-item
   (is (= [1]
-         (list-box/click-selection
+         (list-box/pointer-selection
           {:options [{:value :a} {:value :b}]
            :multi-select? true
            :selected-indices [0]}
           {:button :right
            :index 1}))))
 
-(deftest click-selection/context-click-preserves-the-current-selection
+(deftest pointer-selection/context-click-preserves-the-current-selection
   (is (= [0 1]
-         (list-box/click-selection
+         (list-box/pointer-selection
           {:options [{:value :a} {:value :b}]
            :multi-select? true
            :selected-indices [0 1]}
@@ -485,17 +485,20 @@
 
   (s/when [app]
     (px/frame! app)
-    (let [first-track (:bounds (px/find-view app "ui/scrollbar-track"))
-          first-handle (:bounds (px/find-view app "ui/scrollbar-handle"))]
-      (px/frame! app)
-      {:first {:track (select-keys first-track [:w :h])
-               :handle (select-keys first-handle [:w :h])}
-       :second {:track (select-keys
+    {:first {:track (select-keys
+                     (:bounds (px/find-view app "ui/scrollbar-track"))
+                     [:w :h])
+             :handle (select-keys
+                      (:bounds (px/find-view app "ui/scrollbar-handle"))
+                      [:w :h])}
+     :second (do
+               (px/frame! app)
+               {:track (select-keys
                         (:bounds (px/find-view app "ui/scrollbar-track"))
                         [:w :h])
                 :handle (select-keys
                          (:bounds (px/find-view app "ui/scrollbar-handle"))
-                         [:w :h])}}))
+                         [:w :h])})})
 
   (s/then [geometry]
     (is (= {:first {:track {:w 14 :h 72}
@@ -544,7 +547,7 @@
                                 :selected-values [:b]}}}
            result))))
 
-(deftest make/custom-item-can-override-stock-selection
+(deftest make/custom-click-handler-preserves-mouse-down-selection
   (s/given
     (let [app (px/make-app {:package-root "../.."
                                  :buffer-width 160
@@ -567,8 +570,9 @@
     (is (= {:item-modes ["overridden-list-item"
                          "overridden-list-item"]
             :application-state
-            {:selected [0]
-             :selection-change nil
+            {:selected [1]
+             :selection-change {:selected-indices [1]
+                                :selected-values [:b]}
              :custom-click {:index 1
                             :value :b}}}
            result))))
@@ -587,7 +591,14 @@
 
   (s/when [app]
     (let [items (px/find-views app "ui/list-box-item")]
-      (px/mouse-click-in! app (nth items 1) 5 5 :right)
+      (px/mouse-down-in! app (nth items 1) 5 5 :right)
+      (px/update! app)
+      (is (= [1]
+             (-> (px/find-view app "ui/list-box")
+                 :ui-state
+                 :selected-indices)))
+      (is (= "item-context-menu-mode" (px/active-mode-name app)))
+      (px/mouse-up-in! app (nth items 1) 5 5 :right)
       (px/update! app)
       (px/render! app)
       (is (= "ui/context-menu" (px/active-mode-name app)))

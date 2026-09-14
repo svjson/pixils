@@ -12,10 +12,10 @@
 
 ;; Selection support
 
-(defun click-selection [{:keys [multi-select?
-                                selected-indices
-                                toggle-selected?] :as state}
-                        {:keys [button index shift? ctrl?]}]
+(defun pointer-selection [{:keys [multi-select?
+                                  selected-indices
+                                  toggle-selected?] :as state}
+                          {:keys [button index shift? ctrl?]}]
   (let [selected? (contains? selected-indices index)]
     (cond
       (= button :right)
@@ -36,6 +36,16 @@
 
       :default
       (selection/select (:options state) selected-indices index state))))
+
+(defun pointer-selection-state [state payload]
+  (let [button (or (:button payload) :left)
+        index (:index payload)
+        selected (pointer-selection state (assoc payload :button button))]
+    (cond-> (assoc state
+                   :selected-indices selected
+                   :active-index index)
+            (not (and (:multi-select? state) (:shift? payload)))
+            (assoc :anchor-index index))))
 
 (defun navigation-base-index [state direction]
   (or (:active-index state)
@@ -394,7 +404,26 @@
                                                   [:reorder :phase]
                                                   :ended))))
                   state)
-   :on {:option-item/click
+   :on {:option-item/mouse-down
+        (fn [state event ctx]
+          (let [ui-state (-> ctx :view :ui-state)
+                payload (:payload event)
+                button (or (:button payload) :left)
+                disabled? (or (:disabled? ui-state)
+                              (not (navigation/enabled-index?
+                                    (:options ui-state)
+                                    (:index payload))))]
+            (ui/stop-propagation! event)
+            (when (and (= :idle (-> ui-state :reorder :phase))
+                       (not disabled?)
+                       (or (= button :left) (= button :right)))
+              (ui/set-ui-state! ctx
+                                (assoc-in
+                                 (pointer-selection-state ui-state payload)
+                                 [:reorder :pointer-selection]
+                                 {:index (:index payload) :button button})))
+            state))
+        :option-item/click
         (fn [state event ctx]
           (let [ui-state (-> ctx :view :ui-state)
                 payload (:payload event)
@@ -416,6 +445,9 @@
               :default
               (let [button (or (:button payload) :left)
                     index (:index payload)
+                    selected-on-mouse-down?
+                    (= {:index index :button button}
+                       (-> ui-state :reorder :pointer-selection))
                     option (nth (:options ui-state) index)
                     menu-source (:item-context-menu ui-state)
                     context-menu (when (and (= button :right)
@@ -426,29 +458,24 @@
                     context-menu (when (not-empty? (:items context-menu))
                                    context-menu)]
                 (ui/stop-propagation! event)
-                (if (or (= button :left) context-menu)
-                  (let [selected (click-selection ui-state
-                                                  (assoc payload
-                                                         :button button))
-                        next-ui-state
-                        (cond-> (assoc ui-state
-                                       :selected-indices selected
-                                       :active-index index)
-                                (not (and (:multi-select? ui-state)
-                                          (:shift? payload)))
-                                (assoc :anchor-index index)
-                                context-menu
-                                (assoc :context-target
-                                       {:index index
-                                        :value (option/value option)
-                                        :option option}))]
-                    (ui/set-ui-state! ctx next-ui-state)
-                    (when context-menu
-                      (popup-menu/open-context! context-menu
-                                               (:global-position payload)
-                                               state
-                                               ctx))
-                    state)
+                (let [next-ui-state
+                      (cond-> (update ui-state
+                                      :reorder
+                                      [dissoc :pointer-selection])
+                              (and (not selected-on-mouse-down?)
+                                   (or (= button :left) (= button :right)))
+                              (pointer-selection-state payload)
+                              context-menu
+                              (assoc :context-target
+                                     {:index index
+                                      :value (option/value option)
+                                      :option option}))]
+                  (ui/set-ui-state! ctx next-ui-state)
+                  (when context-menu
+                    (popup-menu/open-context! context-menu
+                                              (:global-position payload)
+                                              state
+                                              ctx))
                   state)))))
         :menu/select
         (fn [state event ctx]
@@ -590,6 +617,6 @@
              :state (assoc state :component component)
              :ui/state-policy (or state-policy :isolated)
              :children [(option-list/scroll-pane-for-state component)]}
-            (contains? opts :style) (assoc :style style)
+            (contains-key? opts :style) (assoc :style style)
             class (assoc :class class)
             ui-state (assoc :ui-state ui-state))))
