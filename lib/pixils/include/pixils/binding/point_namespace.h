@@ -29,6 +29,7 @@ namespace Pixils::Script
   inline constexpr std::string_view FN__ROTATE = "rotate";
   inline constexpr std::string_view FN__DISTANCE = "distance";
   inline constexpr std::string_view FN__DISTANCE_SQUARED = "distance-squared";
+  inline constexpr std::string_view FN__DOT = "dot";
   inline constexpr std::string_view FN__CLAMP = "clamp";
   inline constexpr std::string_view FN__MAX = "max";
   inline constexpr std::string_view FN__MIN = "min";
@@ -201,6 +202,26 @@ namespace Pixils::Script
      * @since 0.1.0
      */
     FUNC(PointMinus, minus);
+
+    /*!
+     * @brief Calculates the dot product of two points treated as vectors.
+     *
+     * Usage:
+     * @code
+     * (pixils.point/dot {:x 3 :y 4} {:x 5 :y -2})
+     * => 7
+     * @endcode
+     *
+     * | Arg | Description   |
+     * | --- | ------------- |
+     * | a   | First point.  |
+     * | b   | Second point. |
+     *
+     * @return The scalar dot product of the two points.
+     *
+     * @since 0.1.0
+     */
+    FUNC(DotProduct, dot);
 
     /*!
      * Calculates the Chebyshev distance between two points: the greater of

@@ -105,6 +105,19 @@ namespace Pixils::Script
       return Roo::number(a.distance_squared_to(b));
     }
 
+    /** DotProduct - pixils.point/dot */
+    FUNC_IMPL(DotProduct,
+              SIG((FN_ARGS((&HostType::POINT), (&HostType::POINT)),
+                   EXEC_DISPATCH(&DotProduct::exec_dot))))
+
+    EXEC_BODY(DotProduct, exec_dot)
+    {
+      const Point& a = Roo::obj<Point>(*args[0]);
+      const Point& b = Roo::obj<Point>(*args[1]);
+
+      return Roo::number(a.x * b.x + a.y * b.y);
+    }
+
     /** PointMinimum - pixils.point/min */
     FUNC_IMPL(PointMinimum,
               SIG((FN_ARGS((&HostType::POINT), (&HostType::NUMBER_OR_POINT)),
@@ -329,6 +342,7 @@ namespace Pixils::Script
   {
     values.emplace(FN__DISTANCE, Function::DistanceBetween::make());
     values.emplace(FN__DISTANCE_SQUARED, Function::DistanceSquared::make());
+    values.emplace(FN__DOT, Function::DotProduct::make());
     values.emplace(FN__CLAMP, Function::ClampPoint::make());
     values.emplace(FN__DIVIDE, Function::PointDivision::make());
     values.emplace(FN__EQUAL, Function::PointEquality::make());

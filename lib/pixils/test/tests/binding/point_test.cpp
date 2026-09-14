@@ -175,3 +175,11 @@ TEST_F(PointTest, distance_squared_returns_squared_euclidean_distance)
   ASSERT_NE(distance, nullptr);
   EXPECT_FLOAT_EQ(distance->f32(), 25.0f);
 }
+
+TEST_F(PointTest, dot_returns_scalar_product)
+{
+  auto product = runtime.eval("(pixils.point/dot {:x 3 :y 4} {:x 5 :y -2})");
+
+  ASSERT_NE(product, nullptr);
+  EXPECT_FLOAT_EQ(product->f32(), 7.0f);
+}
