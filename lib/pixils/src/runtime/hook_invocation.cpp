@@ -4,6 +4,7 @@
 #include <pixils/binding/pixils_namespace.h>
 #include <pixils/context.h>
 #include <pixils/runtime/view.h>
+#include <pixils/runtime/view_mutation.h>
 #include <pixils/ui/view_lifecycle.h>
 
 #include <algorithm>
@@ -237,9 +238,24 @@ namespace Pixils::Runtime
   {
     if (!fn || fn->type == Roo::Value::Type::NIL) return fallback;
 
-    Roo::obj<HookContext>(*args.back()).current_view = view;
+    HookContext& hook_context = Roo::obj<HookContext>(*args.back());
+    hook_context.current_view = view;
+    ViewMutationTransaction transaction(*view);
+    auto* previous_transaction = hook_context.view_mutation;
+    hook_context.view_mutation = &transaction;
     Roo::Context exec_ctx(runtime);
-    auto result = fn->exec().execute(exec_ctx, args);
+    Roo::sptr_val result;
+    try
+    {
+      result = fn->exec().execute(exec_ctx, args);
+    }
+    catch (...)
+    {
+      hook_context.view_mutation = previous_transaction;
+      throw;
+    }
+    hook_context.view_mutation = previous_transaction;
+    transaction.commit();
     auto next_state = (result && result->type != Roo::Value::Type::NIL) ? result : fallback;
     return apply_pending_child_mutations(runtime, view, args.back(), next_state);
   }

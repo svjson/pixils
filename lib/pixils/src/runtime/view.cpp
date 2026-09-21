@@ -4,6 +4,8 @@
 #include <pixils/benchmark/counters.h>
 #include <pixils/ui/event.h>
 
+#include <cassert>
+
 namespace Pixils::Runtime
 {
   namespace
@@ -19,6 +21,26 @@ namespace Pixils::Runtime
     }
 
   } // namespace
+
+  ViewDefinition& View::detach_definition()
+  {
+    assert(definition);
+    if (owned_component) return *owned_component;
+    if (owned_mode) return *owned_mode;
+    if (component)
+    {
+      owned_component = std::make_unique<Component>(*component);
+      component = owned_component.get();
+      definition = component;
+      return *component;
+    }
+
+    assert(mode);
+    owned_mode = std::make_unique<Mode>(*mode);
+    mode = owned_mode.get();
+    definition = mode;
+    return *definition;
+  }
 
   void View::set_parent(View* next_parent)
   {

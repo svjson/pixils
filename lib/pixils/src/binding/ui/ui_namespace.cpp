@@ -10,6 +10,7 @@
 #include <pixils/runtime/component_state.h>
 #include <pixils/runtime/state.h>
 #include <pixils/runtime/view.h>
+#include <pixils/runtime/view_mutation.h>
 #include <pixils/ui/event.h>
 #include <pixils/ui/style.h>
 
@@ -63,34 +64,6 @@ namespace Pixils::Script
         }
 
         return ViewAdapter::make_ref(*view);
-      }
-
-      Runtime::ViewDefinition& ensure_instance_definition(Runtime::View& view)
-      {
-        if (!view.definition)
-        {
-          throw Roo::InvocationException("view has no definition");
-        }
-
-        if (view.component)
-        {
-          if (!view.owned_component)
-          {
-            view.owned_component = std::make_unique<Runtime::Component>(*view.component);
-            view.component = view.owned_component.get();
-            view.definition = view.component;
-          }
-          return *view.component;
-        }
-
-        if (!view.owned_mode)
-        {
-          view.owned_mode = std::make_unique<Runtime::Mode>(*view.mode);
-          view.definition = view.owned_mode.get();
-          view.mode = view.owned_mode.get();
-        }
-
-        return *view.definition;
       }
 
       std::string theme_var_key(const Roo::sptr_val& key, const std::string& fn_name)
@@ -515,6 +488,36 @@ namespace Pixils::Script
       return Roo::Constant::NIL;
     }
 
+    /** MutateViewBangFunction - pixils.ui/mutate-view! */
+    FUNC_IMPL(MutateViewBangFunction,
+              MULTI_SIG((FN_ARGS((&Script::HostType::HOOK_CONTEXT), (&Roo::Type::FUNCTION)),
+                         EXEC_DISPATCH(&MutateViewBangFunction::exec_mutate_view)),
+                        (FN_ARGS((&Script::HostType::HOOK_CONTEXT),
+                                 (&HostType::VIEW),
+                                 (&Roo::Type::FUNCTION)),
+                         EXEC_DISPATCH(&MutateViewBangFunction::exec_mutate_view))));
+
+    EXEC_BODY(MutateViewBangFunction, exec_mutate_view)
+    {
+      if (!args[0] || args[0]->type == Roo::Value::Type::NIL || !args.back() ||
+          args.back()->type == Roo::Value::Type::NIL ||
+          (args.size() == 3 && (!args[1] || args[1]->type == Roo::Value::Type::NIL)))
+      {
+        return Roo::Constant::NIL;
+      }
+      HookContext& hook_context = Roo::obj<HookContext>(*args[0]);
+      if (!hook_context.view_mutation)
+      {
+        throw Roo::InvocationException("ui/mutate-view! requires an active hook invocation");
+      }
+      auto target = args.size() == 3
+                      ? args[1]
+                      : ViewAdapter::make_ref(hook_context.view_mutation->current_view());
+      Runtime::View& view = Roo::obj<Runtime::View>(*target);
+      hook_context.view_mutation->mutate(view, args.back(), ctx);
+      return target;
+    }
+
     /** AppendChildBangFunction - pixils.ui/append-child! */
     FUNC_IMPL(AppendChildBangFunction,
               SIG((FN_ARGS((&Roo::Type::ANY), (&Type::MAP_OR_STRING)),
@@ -647,7 +650,7 @@ namespace Pixils::Script
       }
 
       Runtime::View& view = Roo::obj<Runtime::View>(*target);
-      Runtime::ViewDefinition& definition = ensure_instance_definition(view);
+      Runtime::ViewDefinition& definition = view.detach_definition();
       apply_runtime_style(definition, ctx, args[1]);
       view.style_view.invalidate();
       view.mark_style_changed();
@@ -876,6 +879,8 @@ namespace Pixils::Script
     values.emplace(FN__PIXILS__UI__FOCUS_BANG, Function::FocusBangFunction::make());
     values.emplace(FN__PIXILS__UI__FOCUS_FIRST_BANG,
                    Function::FocusFirstBangFunction::make());
+    values.emplace(FN__PIXILS__UI__MUTATE_VIEW_BANG,
+                   Function::MutateViewBangFunction::make());
     values.emplace("reconcile-children!", Function::ReconcileChildrenBangFunction::make());
     values.emplace("remove-child!", Function::RemoveChildBangFunction::make());
     values.emplace("replace-child!", Function::ReplaceChildBangFunction::make());

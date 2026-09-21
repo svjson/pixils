@@ -25,6 +25,7 @@ namespace Pixils::Script
   inline constexpr std::string_view FN__PIXILS__UI__CHILDREN = "children";
   inline constexpr std::string_view FN__PIXILS__UI__FOCUS_BANG = "focus!";
   inline constexpr std::string_view FN__PIXILS__UI__FOCUS_FIRST_BANG = "focus-first!";
+  inline constexpr std::string_view FN__PIXILS__UI__MUTATE_VIEW_BANG = "mutate-view!";
   inline constexpr std::string_view FN__PIXILS__UI__SET_UI_STATE_BANG = "set-ui-state!";
   inline constexpr std::string_view FN__PIXILS__UI__UPDATE_UI_STATE_BANG =
     "update-ui-state!";
@@ -330,6 +331,48 @@ namespace Pixils::Script
      * @see pixils.ui/reconcile-children!
      */
     FUNC(ReplaceChildBangFunction, replace_child);
+
+    /*!
+     * @brief Transactionally changes supported definition members of a live view.
+     *
+     * The mutation function receives an isolated Roo map. Changes to supported
+     * members are validated and staged until the current hook returns successfully.
+     * Its return value and unsupported map members are ignored. This initial API
+     * slice supports only `:update`.
+     *
+     * Usage:
+     * @code
+     * (pixils.ui/mutate-view! ctx
+     *                         (fn [draft]
+     *                           (assoc! draft :update replacement-update)))
+     * (pixils.ui/mutate-view! ctx
+     *                         child-view
+     *                         (fn [draft]
+     *                           (assoc! draft :update replacement-update)))
+     * @endcode
+     *
+     * Current-view signature: `(mutate-view! ctx mutation)`
+     *
+     * | Arg      | Description                                      |
+     * | -------- | ------------------------------------------------ |
+     * | ctx      | Current hook context owning the transaction.     |
+     * | mutation | Function that mutates the supplied draft map.    |
+     *
+     * Arbitrary-view signature: `(mutate-view! ctx target mutation)`
+     *
+     * | Arg      | Description                                      |
+     * | -------- | ------------------------------------------------ |
+     * | ctx      | Current hook context owning the transaction.     |
+     * | target   | Live view whose definition will be changed.      |
+     * | mutation | Function that mutates the supplied draft map.    |
+     *
+     * `nil` in any argument position is a no-op.
+     *
+     * @return The target view, or `nil` for a no-op.
+     *
+     * @since 0.1.0
+     */
+    FUNC(MutateViewBangFunction, mutate_view);
 
     /*!
      * @brief Replaces the complete public UI state of a component view.

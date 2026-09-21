@@ -3,6 +3,9 @@
 
 #include <SDL3/SDL_keycode.h>
 #include <gtest/gtest.h>
+#include <roo/exception.h>
+#include <roo/host/object.h>
+#include <roo/runtime/dict.h>
 #include <roo/runtime/value.h>
 
 using namespace ::testing;
@@ -72,6 +75,196 @@ TEST_F(SessionHooksTest, update_mode_with_callable_hook_is_invoked)
 
   // Then
   EXPECT_TRUE(session.active_mode->state->is_number(99));
+}
+
+TEST_F(SessionHooksTest, mutate_view_replaces_update_after_current_hook)
+{
+  runtime.eval(R"(
+    (defun replacement-update [state _ctx]
+      (assoc state :version 2))
+
+    (pixils/defmode patchable-mode
+      {:init (fn [_state _ctx] {:version 0})
+       :update (fn [state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx
+                                           (fn [draft]
+                                             (do
+                                               (assoc! draft
+                                                       :update
+                                                       replacement-update)
+                                               :ignored)))
+                   (assoc state :version 1)))})
+  )");
+  auto modes = runtime.lookup(Pixils::Script::ID__PIXILS__MODES);
+  auto registered_value = Roo::Dict::get_property(modes, Roo::symbol("patchable-mode"));
+  auto& registered_mode = Roo::obj<Pixils::Runtime::Mode>(*registered_value);
+  auto registered_update = registered_mode.update;
+  session.push_mode("patchable-mode", Roo::Constant::NIL);
+
+  session.update_mode();
+
+  ASSERT_NE(session.active_mode->owned_mode, nullptr);
+  EXPECT_EQ(session.active_mode->state->to_string(), "{:version 1}");
+  EXPECT_EQ(registered_mode.update, registered_update);
+  EXPECT_NE(session.active_mode->definition->update, registered_update);
+
+  session.update_mode();
+
+  EXPECT_EQ(session.active_mode->state->to_string(), "{:version 2}");
+}
+
+TEST_F(SessionHooksTest, mutate_view_ignores_return_value_and_preserves_shared_definition)
+{
+  runtime.eval(R"(
+    (pixils/defmode patchable-mode
+      {:init (fn [_state _ctx] {:count 0})
+       :update (fn [state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx (fn [_draft] :ignored))
+                   (assoc state :count (+ (:count state) 1))))})
+  )");
+  session.push_mode("patchable-mode", Roo::Constant::NIL);
+
+  session.update_mode();
+
+  EXPECT_EQ(session.active_mode->owned_mode, nullptr);
+  EXPECT_EQ(session.active_mode->state->to_string(), "{:count 1}");
+}
+
+TEST_F(SessionHooksTest, mutate_view_treats_nil_mutations_as_noops)
+{
+  runtime.eval(R"(
+    (pixils/defmode patchable-mode
+      {:update (fn [state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx nil)
+                   (pixils.ui/mutate-view! ctx (:view ctx) nil)
+                   (assoc state :safe? true)))})
+  )");
+  session.push_mode("patchable-mode", Roo::map({}));
+
+  session.update_mode();
+
+  EXPECT_EQ(session.active_mode->owned_mode, nullptr);
+  EXPECT_TRUE(Roo::is_truthy(
+    *Roo::Dict::get_property(session.active_mode->state, Roo::keyword("safe?"))));
+}
+
+TEST_F(SessionHooksTest, mutate_view_targets_anonymous_descendant)
+{
+  runtime.eval(R"(
+    (defun replacement-update [state _ctx]
+      state)
+
+    (pixils/defmode patchable-mode
+      {:update (fn [state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx
+                                           (head (pixils.ui/children ctx))
+                                           (fn [draft]
+                                             (assoc! draft
+                                                     :update
+                                                     replacement-update)))
+                   state))
+       :children [{:id "anonymous"
+                   :update (fn [state _ctx] state)}]})
+  )");
+  session.push_mode("patchable-mode", Roo::Constant::NIL);
+  ASSERT_EQ(session.active_mode->children.size(), 1u);
+  auto child = session.active_mode->children[0];
+  ASSERT_NE(child->owned_mode, nullptr);
+  auto original_update = child->definition->update;
+
+  session.update_mode();
+
+  EXPECT_NE(child->definition->update, original_update);
+}
+
+TEST_F(SessionHooksTest, mutate_view_can_clear_update)
+{
+  runtime.eval(R"(
+    (pixils/defmode patchable-mode
+      {:init (fn [_state _ctx] {:count 0})
+       :update (fn [state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx
+                                           (fn [draft]
+                                             (assoc! draft :update nil)))
+                   (assoc state :count (+ (:count state) 1))))})
+  )");
+  session.push_mode("patchable-mode", Roo::Constant::NIL);
+
+  session.update_mode();
+  session.update_mode();
+
+  EXPECT_EQ(session.active_mode->state->to_string(), "{:count 1}");
+  EXPECT_EQ(session.active_mode->definition->update, Roo::Constant::NIL);
+}
+
+TEST_F(SessionHooksTest, mutate_view_discards_update_when_hook_raises)
+{
+  runtime.eval(R"(
+    (defun replacement-update [state _ctx]
+      state)
+
+    (pixils/defmode patchable-mode
+      {:update (fn [_state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx
+                                           (fn [draft]
+                                             (assoc! draft
+                                                     :update
+                                                     replacement-update)))
+                   (raise "update failed")))})
+  )");
+  session.push_mode("patchable-mode", Roo::Constant::NIL);
+  auto original_update = session.active_mode->definition->update;
+
+  EXPECT_THROW(session.update_mode(), Roo::RaisedError);
+
+  EXPECT_EQ(session.active_mode->owned_mode, nullptr);
+  EXPECT_EQ(session.active_mode->definition->update, original_update);
+}
+
+TEST_F(SessionHooksTest, mutate_view_ignores_unsupported_keys)
+{
+  runtime.eval(R"(
+    (pixils/defmode patchable-mode
+      {:update (fn [state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx
+                                           (fn [draft]
+                                             (assoc! draft :bounds {:x 0 :y 0})))
+                   state))})
+  )");
+  session.push_mode("patchable-mode", Roo::Constant::NIL);
+  auto original_update = session.active_mode->definition->update;
+
+  session.update_mode();
+
+  EXPECT_EQ(session.active_mode->owned_mode, nullptr);
+  EXPECT_EQ(session.active_mode->definition->update, original_update);
+}
+
+TEST_F(SessionHooksTest, mutate_view_rejects_invalid_supported_member)
+{
+  runtime.eval(R"(
+    (pixils/defmode patchable-mode
+      {:update (fn [state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx
+                                           (fn [draft]
+                                             (assoc! draft :update 42)))
+                   state))})
+  )");
+  session.push_mode("patchable-mode", Roo::Constant::NIL);
+  auto original_update = session.active_mode->definition->update;
+
+  EXPECT_THROW(session.update_mode(), Roo::TypeError);
+
+  EXPECT_EQ(session.active_mode->owned_mode, nullptr);
+  EXPECT_EQ(session.active_mode->definition->update, original_update);
 }
 
 TEST_F(SessionHooksTest, push_mode_with_callable_init_hook_is_invoked)

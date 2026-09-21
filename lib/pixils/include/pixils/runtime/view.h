@@ -110,7 +110,11 @@ namespace Pixils::Runtime
     std::vector<std::shared_ptr<View>> children;
     std::vector<CustomEvent> emitted_events;
     std::vector<QueuedChildMutation> pending_child_mutations;
-
+    /**
+     * Detaches this view from its shared mode or component definition when
+     * necessary and returns the resulting instance-owned definition.
+     */
+    ViewDefinition& detach_definition();
     void set_parent(View* parent);
     void touch_subtree_generation();
     void mark_state_changed();
