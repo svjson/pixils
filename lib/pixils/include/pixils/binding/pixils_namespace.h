@@ -907,6 +907,7 @@ namespace Pixils::Script
                   effective_style,
                   class_names,
                   action_map,
+                  update,
                   on_key_down,
                   on_key_up,
                   on_mouse_down,

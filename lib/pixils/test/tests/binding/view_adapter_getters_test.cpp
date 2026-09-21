@@ -10,10 +10,12 @@ TEST(ViewAdapterGettersTest, exposes_lifetime_safe_definition_values)
 {
   Roo::sptr_val classes;
   Roo::sptr_val action_map;
+  Roo::sptr_val update;
   Roo::sptr_val on_key_down;
   Roo::sptr_val on_key_up;
   Roo::sptr_val on_double_click;
   auto source_payload = Roo::map({Roo::keyword("source"), Roo::keyword("keyboard")});
+  const Roo::Value* update_address = nullptr;
   const Roo::Value* key_down_address = nullptr;
   const Roo::Value* key_up_address = nullptr;
   const Roo::Value* double_click_address = nullptr;
@@ -26,9 +28,11 @@ TEST(ViewAdapterGettersTest, exposes_lifetime_safe_definition_values)
                                                 Roo::keyword("game/new-game"),
                                                 Roo::keyword("payload"),
                                                 source_payload})});
+    definition.update = Roo::IdentityFunction::make();
     definition.on_key_down = Roo::IncFunction::make();
     definition.on_key_up = Roo::DecFunction::make();
     definition.on_double_click = Roo::IdentityFunction::make();
+    update_address = definition.update.get();
     key_down_address = definition.on_key_down.get();
     key_up_address = definition.on_key_up.get();
     double_click_address = definition.on_double_click.get();
@@ -39,6 +43,7 @@ TEST(ViewAdapterGettersTest, exposes_lifetime_safe_definition_values)
 
     classes = Roo::Dict::get_property(adapter, Roo::keyword("class"));
     action_map = Roo::Dict::get_property(adapter, Roo::keyword("action-map"));
+    update = Roo::Dict::get_property(adapter, Roo::keyword("update"));
     on_key_down = Roo::Dict::get_property(adapter, Roo::keyword("on-key-down"));
     on_key_up = Roo::Dict::get_property(adapter, Roo::keyword("on-key-up"));
     on_double_click = Roo::Dict::get_property(adapter, Roo::keyword("on-double-click"));
@@ -47,6 +52,7 @@ TEST(ViewAdapterGettersTest, exposes_lifetime_safe_definition_values)
   }
 
   EXPECT_EQ(classes->to_string(), "[:ui/control :ui/primary]");
+  EXPECT_EQ(update.get(), update_address);
   EXPECT_EQ(on_key_down.get(), key_down_address);
   EXPECT_EQ(on_key_up.get(), key_up_address);
   EXPECT_EQ(on_double_click.get(), double_click_address);

@@ -89,11 +89,9 @@ TEST_F(SessionHooksTest, mutate_view_replaces_update_after_current_hook)
                  (do
                    (pixils.ui/mutate-view! ctx
                                            (fn [draft]
-                                             (do
-                                               (assoc! draft
-                                                       :update
-                                                       replacement-update)
-                                               :ignored)))
+                                             (assoc draft
+                                                    :update
+                                                    replacement-update)))
                    (assoc state :version 1)))})
   )");
   auto modes = runtime.lookup(Pixils::Script::ID__PIXILS__MODES);
@@ -114,22 +112,35 @@ TEST_F(SessionHooksTest, mutate_view_replaces_update_after_current_hook)
   EXPECT_EQ(session.active_mode->state->to_string(), "{:version 2}");
 }
 
-TEST_F(SessionHooksTest, mutate_view_ignores_return_value_and_preserves_shared_definition)
+TEST_F(SessionHooksTest, mutate_view_ignores_non_complex_results)
 {
   runtime.eval(R"(
+    (defun ignored-update [_state _ctx]
+      :replaced)
+
     (pixils/defmode patchable-mode
       {:init (fn [_state _ctx] {:count 0})
        :update (fn [state ctx]
                  (do
-                   (pixils.ui/mutate-view! ctx (fn [_draft] :ignored))
+                   (pixils.ui/mutate-view! ctx
+                                           (fn [draft]
+                                             (do
+                                               (assoc! draft :update ignored-update)
+                                               nil)))
+                   (pixils.ui/mutate-view! ctx
+                                           (fn [draft]
+                                             (do
+                                               (assoc! draft :update ignored-update)
+                                               :ignored)))
                    (assoc state :count (+ (:count state) 1))))})
   )");
   session.push_mode("patchable-mode", Roo::Constant::NIL);
 
   session.update_mode();
+  session.update_mode();
 
   EXPECT_EQ(session.active_mode->owned_mode, nullptr);
-  EXPECT_EQ(session.active_mode->state->to_string(), "{:count 1}");
+  EXPECT_EQ(session.active_mode->state->to_string(), "{:count 2}");
 }
 
 TEST_F(SessionHooksTest, mutate_view_treats_nil_mutations_as_noops)
@@ -181,6 +192,50 @@ TEST_F(SessionHooksTest, mutate_view_targets_anonymous_descendant)
   EXPECT_NE(child->definition->update, original_update);
 }
 
+TEST_F(SessionHooksTest, mutate_view_accepts_a_live_view_as_the_result)
+{
+  runtime.eval(R"(
+    (defun source-update [state _ctx]
+      state)
+    (defun source-key-down [state _event _ctx]
+      state)
+
+    (pixils/defmode source-mode
+      {:class :source
+       :action-map {:key/f2 :game/source}
+       :on-key-down source-key-down
+       :update source-update})
+    (pixils/defmode target-mode
+      {:class :target
+       :action-map {:key/f1 :game/target}
+       :update (fn [state _ctx] state)})
+    (pixils/defmode parent-mode
+      {:update (fn [state ctx]
+                 (let [children (pixils.ui/children ctx)
+                       source (nth children 0)
+                       target (nth children 1)]
+                   (do
+                     (pixils.ui/mutate-view! ctx target (fn [_draft] source))
+                     state)))
+       :children [{:mode 'source-mode :id "source"}
+                  {:mode 'target-mode :id "target"}]})
+  )");
+  session.push_mode("parent-mode", Roo::Constant::NIL);
+  ASSERT_EQ(session.active_mode->children.size(), 2u);
+  auto source = session.active_mode->children[0];
+  auto target = session.active_mode->children[1];
+
+  session.update_mode();
+
+  ASSERT_NE(target->owned_mode, nullptr);
+  EXPECT_EQ(target->definition->class_names, source->definition->class_names);
+  EXPECT_EQ(target->definition->update, source->definition->update);
+  EXPECT_EQ(target->definition->on_key_down, source->definition->on_key_down);
+  EXPECT_EQ(Roo::Dict::get_property(target->definition->action_map, Roo::keyword("key/f2"))
+              ->to_string(),
+            ":game/source");
+}
+
 TEST_F(SessionHooksTest, mutate_view_can_clear_update)
 {
   runtime.eval(R"(
@@ -227,6 +282,156 @@ TEST_F(SessionHooksTest, mutate_view_discards_update_when_hook_raises)
   EXPECT_EQ(session.active_mode->definition->update, original_update);
 }
 
+TEST_F(SessionHooksTest, mutate_view_replaces_class_action_map_and_input_hooks)
+{
+  runtime.eval(R"(
+    (defun replacement-key-down [state _event _ctx]
+      state)
+    (defun replacement-key-up [state _event _ctx]
+      state)
+    (defun replacement-double-click [state _event _ctx]
+      state)
+
+    (pixils/defmode patchable-mode
+      {:class :before
+       :action-map {:key/f1 :game/old}
+       :on-key-down (fn [state _event _ctx] state)
+       :on-key-up (fn [state _event _ctx] state)
+       :on-double-click (fn [state _event _ctx] state)
+       :update (fn [state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx
+                                           (fn [draft]
+                                             (assoc! draft
+                                                     :class [:after :interactive]
+                                                     :action-map {:key/f2 :game/new-game}
+                                                     :on-key-down replacement-key-down
+                                                     :on-key-up replacement-key-up
+                                                     :on-double-click replacement-double-click)))
+                   state))})
+  )");
+  auto modes = runtime.lookup(Pixils::Script::ID__PIXILS__MODES);
+  auto registered_value = Roo::Dict::get_property(modes, Roo::symbol("patchable-mode"));
+  auto& registered_mode = Roo::obj<Pixils::Runtime::Mode>(*registered_value);
+  auto registered_action_map = registered_mode.action_map;
+  auto registered_key_down = registered_mode.on_key_down;
+  auto registered_key_up = registered_mode.on_key_up;
+  auto registered_double_click = registered_mode.on_double_click;
+  session.push_mode("patchable-mode", Roo::Constant::NIL);
+  auto style_generation = session.active_mode->style_generation;
+  auto style_view_generation = session.active_mode->style_view.generation();
+  auto subtree_generation = session.active_mode->subtree_generation;
+
+  session.update_mode();
+
+  ASSERT_NE(session.active_mode->owned_mode, nullptr);
+  EXPECT_EQ(session.active_mode->definition->class_names,
+            (std::vector<std::string>{"after", "interactive"}));
+  EXPECT_EQ(Roo::Dict::get_property(session.active_mode->definition->action_map,
+                                    Roo::keyword("key/f2"))
+              ->to_string(),
+            ":game/new-game");
+  EXPECT_EQ(session.active_mode->definition->on_key_down,
+            runtime.lookup("replacement-key-down"));
+  EXPECT_EQ(session.active_mode->definition->on_key_up,
+            runtime.lookup("replacement-key-up"));
+  EXPECT_EQ(session.active_mode->definition->on_double_click,
+            runtime.lookup("replacement-double-click"));
+  EXPECT_GT(session.active_mode->style_generation, style_generation);
+  EXPECT_GT(session.active_mode->style_view.generation(), style_view_generation);
+  EXPECT_GT(session.active_mode->subtree_generation, subtree_generation);
+
+  EXPECT_EQ(registered_mode.class_names, (std::vector<std::string>{"before"}));
+  EXPECT_EQ(registered_mode.action_map, registered_action_map);
+  EXPECT_EQ(registered_mode.on_key_down, registered_key_down);
+  EXPECT_EQ(registered_mode.on_key_up, registered_key_up);
+  EXPECT_EQ(registered_mode.on_double_click, registered_double_click);
+}
+
+TEST_F(SessionHooksTest, mutate_view_can_clear_class_action_map_and_input_hooks)
+{
+  runtime.eval(R"(
+    (pixils/defmode patchable-mode
+      {:class :before
+       :action-map {:key/f1 :game/old}
+       :on-key-down (fn [state _event _ctx] state)
+       :on-key-up (fn [state _event _ctx] state)
+       :on-double-click (fn [state _event _ctx] state)
+       :update (fn [state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx
+                                           (fn [draft]
+                                             (assoc! draft
+                                                     :class nil
+                                                     :action-map nil
+                                                     :on-key-down nil
+                                                     :on-key-up nil
+                                                     :on-double-click nil)))
+                   state))})
+  )");
+  session.push_mode("patchable-mode", Roo::Constant::NIL);
+
+  session.update_mode();
+
+  EXPECT_TRUE(session.active_mode->definition->class_names.empty());
+  EXPECT_EQ(session.active_mode->definition->action_map, Roo::Constant::NIL);
+  EXPECT_EQ(session.active_mode->definition->on_key_down, Roo::Constant::NIL);
+  EXPECT_EQ(session.active_mode->definition->on_key_up, Roo::Constant::NIL);
+  EXPECT_EQ(session.active_mode->definition->on_double_click, Roo::Constant::NIL);
+}
+
+TEST_F(SessionHooksTest, mutate_view_equal_class_does_not_dirty_or_detach_view)
+{
+  runtime.eval(R"(
+    (pixils/defmode patchable-mode
+      {:class :unchanged
+       :update (fn [state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx
+                                           (fn [draft]
+                                             (assoc! draft :class [:unchanged])))
+                   state))})
+  )");
+  session.push_mode("patchable-mode", Roo::Constant::NIL);
+  auto style_generation = session.active_mode->style_generation;
+  auto style_view_generation = session.active_mode->style_view.generation();
+
+  session.update_mode();
+
+  EXPECT_EQ(session.active_mode->owned_mode, nullptr);
+  EXPECT_EQ(session.active_mode->style_generation, style_generation);
+  EXPECT_EQ(session.active_mode->style_view.generation(), style_view_generation);
+}
+
+TEST_F(SessionHooksTest, mutate_view_isolates_nested_action_map_until_commit)
+{
+  runtime.eval(R"(
+    (pixils/defmode patchable-mode
+      {:action-map {:key/f2 {:action :game/new-game
+                             :payload {:source :original}}}
+       :update (fn [state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx
+                                           (fn [draft]
+                                             (do
+                                               (assoc-in! draft
+                                                          [:action-map :key/f2 :payload :source]
+                                                          :mutated)
+                                               (raise "mutation failed"))))
+                   state))})
+  )");
+  session.push_mode("patchable-mode", Roo::Constant::NIL);
+
+  EXPECT_THROW(session.update_mode(), Roo::RaisedError);
+
+  auto binding = Roo::Dict::get_property(session.active_mode->definition->action_map,
+                                         Roo::keyword("key/f2"));
+  auto payload = Roo::Dict::get_property(binding, Roo::keyword("payload"));
+  EXPECT_EQ(Roo::Dict::get_property(payload, Roo::keyword("source"))->to_string(),
+            ":original");
+  EXPECT_EQ(session.active_mode->owned_mode, nullptr);
+}
+
 TEST_F(SessionHooksTest, mutate_view_ignores_unsupported_keys)
 {
   runtime.eval(R"(
@@ -245,6 +450,27 @@ TEST_F(SessionHooksTest, mutate_view_ignores_unsupported_keys)
 
   EXPECT_EQ(session.active_mode->owned_mode, nullptr);
   EXPECT_EQ(session.active_mode->definition->update, original_update);
+}
+
+TEST_F(SessionHooksTest, mutate_view_rejects_non_keyword_class_entries)
+{
+  runtime.eval(R"(
+    (pixils/defmode patchable-mode
+      {:class :original
+       :update (fn [state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx
+                                           (fn [draft]
+                                             (assoc! draft :class [:valid 42])))
+                   state))})
+  )");
+  session.push_mode("patchable-mode", Roo::Constant::NIL);
+
+  EXPECT_THROW(session.update_mode(), Roo::TypeError);
+
+  EXPECT_EQ(session.active_mode->owned_mode, nullptr);
+  EXPECT_EQ(session.active_mode->definition->class_names,
+            (std::vector<std::string>{"original"}));
 }
 
 TEST_F(SessionHooksTest, mutate_view_rejects_invalid_supported_member)

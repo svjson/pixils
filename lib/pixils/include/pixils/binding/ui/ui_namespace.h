@@ -335,16 +335,18 @@ namespace Pixils::Script
     /*!
      * @brief Transactionally changes supported definition members of a live view.
      *
-     * The mutation function receives an isolated Roo map. Changes to supported
-     * members are validated and staged until the current hook returns successfully.
-     * Its return value and unsupported map members are ignored. This initial API
-     * slice supports only `:update`.
+     * The mutation function receives an isolated Roo map. When it returns a
+     * map-readable complex value, supported members are read from that value,
+     * validated, and staged until the current hook returns successfully. Any other
+     * return value is a no-op, and unsupported members are ignored. Supported
+     * members are `:update`, `:class`, `:action-map`, `:on-key-down`, `:on-key-up`,
+     * and `:on-double-click`.
      *
      * Usage:
      * @code
      * (pixils.ui/mutate-view! ctx
      *                         (fn [draft]
-     *                           (assoc! draft :update replacement-update)))
+     *                           (assoc draft :update replacement-update)))
      * (pixils.ui/mutate-view! ctx
      *                         child-view
      *                         (fn [draft]

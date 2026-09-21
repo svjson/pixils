@@ -1208,6 +1208,7 @@ namespace Pixils::Script
                       ("effective-style", effective_style),
                       ("class", class_names),
                       ("action-map", action_map),
+                      (update),
                       ("on-key-down", on_key_down),
                       ("on-key-up", on_key_up),
                       ("on-click", on_click),
@@ -1305,6 +1306,12 @@ namespace Pixils::Script
     const Runtime::View& view = object->get_object();
     return view.definition ? Roo::deep_copy(view.definition->action_map)
                            : Roo::Constant::NIL;
+  }
+
+  NOBJ_PROP_GET(ViewAdapter, update)
+  {
+    const Runtime::View& view = object->get_object();
+    return view.definition ? view.definition->update : Roo::Constant::NIL;
   }
 
   NOBJ_PROP_GET(ViewAdapter, on_key_down)
