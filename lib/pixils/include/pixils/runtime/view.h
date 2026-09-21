@@ -12,6 +12,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <roo/runtime/value.h>
 
@@ -44,7 +45,7 @@ namespace Pixils::Runtime
    * and any nested child views. For layout children, `id` is the key under
    * which this view's state is stored in the parent state map.
    */
-  struct View
+  struct View : std::enable_shared_from_this<View>
   {
     std::string id;
     std::string source_mode_name;

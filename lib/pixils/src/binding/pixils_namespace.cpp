@@ -1158,14 +1158,14 @@ namespace Pixils::Script
   {
     auto view_ptr = object->get_object().current_view;
     if (!view_ptr) return Roo::Constant::NIL;
-    return ViewAdapter::make_ref(*view_ptr);
+    return ViewAdapter::wrap(view_ptr);
   }
 
   NOBJ_PROP_GET(HookContextAdapter, interaction_scope)
   {
     auto scope = object->get_object().interaction_scope;
     if (!scope) return Roo::Constant::NIL;
-    return ViewAdapter::make_ref(*scope);
+    return ViewAdapter::wrap(scope);
   }
 
   /* InteractionStateAdapter */
@@ -1210,6 +1210,12 @@ namespace Pixils::Script
                       ("on-mouse-down", on_mouse_down),
                       ("on-mouse-up", on_mouse_up),
                       ("on-mouse-wheel", on_mouse_wheel));
+
+  ViewAdapter::ViewAdapter(const std::shared_ptr<Runtime::View>& view)
+    : Roo::NativeObject<Runtime::View>(*view)
+    , owner(view)
+  {
+  }
 
   NOBJ_PROP_GET__FIELD(ViewAdapter, id);
   NOBJ_PROP_GET(ViewAdapter, state)

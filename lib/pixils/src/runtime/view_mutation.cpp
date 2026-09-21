@@ -86,8 +86,8 @@ namespace Pixils::Runtime
     }
   }
 
-  ViewMutationTransaction::ViewMutationTransaction(View& current_view)
-    : current(&current_view)
+  ViewMutationTransaction::ViewMutationTransaction(const std::shared_ptr<View>& current_view)
+    : current(current_view)
   {
   }
 
@@ -100,10 +100,11 @@ namespace Pixils::Runtime
                                        const Roo::sptr_val& mutation,
                                        Roo::Context& context)
   {
+    auto target = view.shared_from_this();
     auto entry =
       std::find_if(entries.begin(),
                    entries.end(),
-                   [&view](const Entry& candidate) { return candidate.view == &view; });
+                   [&target](const Entry& candidate) { return candidate.view == target; });
     auto draft = entry == entries.end() ? definition_map(*view.definition)
                                         : Roo::Dict::shallow_copy(entry->draft);
     Roo::sptr_val_v mutation_args = {draft};
@@ -111,7 +112,7 @@ namespace Pixils::Runtime
     normalize_definition_map(context, draft);
     if (entry == entries.end())
     {
-      entries.push_back(Entry{.view = &view, .draft = std::move(draft)});
+      entries.push_back(Entry{.view = std::move(target), .draft = std::move(draft)});
       return;
     }
     entry->draft = std::move(draft);

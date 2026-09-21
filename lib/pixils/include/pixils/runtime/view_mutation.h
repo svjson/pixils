@@ -1,6 +1,7 @@
 #ifndef PIXILS__RUNTIME__VIEW_MUTATION_H
 #define PIXILS__RUNTIME__VIEW_MUTATION_H
 
+#include <memory>
 #include <roo/runtime/value.h>
 #include <string_view>
 #include <vector>
@@ -20,7 +21,7 @@ namespace Pixils::Runtime
   class ViewMutationTransaction
   {
    public:
-    explicit ViewMutationTransaction(View& current_view);
+    explicit ViewMutationTransaction(const std::shared_ptr<View>& current_view);
 
     View& current_view() const;
     void mutate(View& view, const Roo::sptr_val& mutation, Roo::Context& context);
@@ -36,7 +37,7 @@ namespace Pixils::Runtime
 
     struct Entry
     {
-      View* view;
+      std::shared_ptr<View> view;
       Roo::sptr_val draft;
     };
 
@@ -48,7 +49,7 @@ namespace Pixils::Runtime
                                    const Roo::sptr_val& candidate);
     static void apply_definition(ViewDefinition& definition, const Roo::sptr_val& candidate);
 
-    View* current;
+    std::shared_ptr<View> current;
     std::vector<Entry> entries;
   };
 } // namespace Pixils::Runtime

@@ -63,7 +63,7 @@ namespace Pixils::Script
           return Roo::Constant::NIL;
         }
 
-        return ViewAdapter::make_ref(*view);
+        return ViewAdapter::wrap(view);
       }
 
       std::string theme_var_key(const Roo::sptr_val& key, const std::string& fn_name)
@@ -144,23 +144,24 @@ namespace Pixils::Script
                !hidden_view(view);
       }
 
-      Runtime::View* find_descendant_mode(Runtime::View& view, const std::string& mode_name)
+      std::shared_ptr<Runtime::View> find_descendant_mode(Runtime::View& view,
+                                                          const std::string& mode_name)
       {
         for (auto& child : view.children)
         {
           if (!child || !child->definition || hidden_view(*child)) continue;
-          if (child->definition->name == mode_name) return child.get();
+          if (child->definition->name == mode_name) return child;
           if (auto found = find_descendant_mode(*child, mode_name)) return found;
         }
         return nullptr;
       }
 
-      Runtime::View* find_first_focusable_descendant(Runtime::View& view)
+      std::shared_ptr<Runtime::View> find_first_focusable_descendant(Runtime::View& view)
       {
         for (auto& child : view.children)
         {
           if (!child || hidden_view(*child)) continue;
-          if (focus_candidate(*child)) return child.get();
+          if (focus_candidate(*child)) return child;
           if (auto found = find_first_focusable_descendant(*child)) return found;
         }
         return nullptr;
@@ -273,7 +274,7 @@ namespace Pixils::Script
       children.reserve(view.children.size());
       for (const auto& child : view.children)
       {
-        if (child) children.push_back(ViewAdapter::make_ref(*child));
+        if (child) children.push_back(ViewAdapter::wrap(child));
       }
 
       return Roo::vector(children);
@@ -356,14 +357,15 @@ namespace Pixils::Script
           throw Roo::TypeError(
             "ui/focus-first! container mode must be a symbol, keyword, or string");
         }
-        search_root = find_descendant_mode(*search_root, args[1]->str());
-        if (!search_root) return Roo::Constant::NIL;
+        auto descendant = find_descendant_mode(*search_root, args[1]->str());
+        if (!descendant) return Roo::Constant::NIL;
+        search_root = descendant.get();
       }
 
       auto target = find_first_focusable_descendant(*search_root);
       if (!target) return Roo::Constant::NIL;
 
-      auto target_ref = ViewAdapter::make_ref(*target);
+      auto target_ref = ViewAdapter::wrap(target);
       auto message_queue = ctx.lookup(ID__PIXILS__MODE_STACK_MESSAGES);
       Roo::append(*message_queue,
                   Roo::map(Roo::sptr_val_v{
@@ -510,9 +512,8 @@ namespace Pixils::Script
       {
         throw Roo::InvocationException("ui/mutate-view! requires an active hook invocation");
       }
-      auto target = args.size() == 3
-                      ? args[1]
-                      : ViewAdapter::make_ref(hook_context.view_mutation->current_view());
+      auto target =
+        args.size() == 3 ? args[1] : ViewAdapter::wrap(hook_context.current_view);
       Runtime::View& view = Roo::obj<Runtime::View>(*target);
       hook_context.view_mutation->mutate(view, args.back(), ctx);
       return target;

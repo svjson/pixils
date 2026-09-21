@@ -10,9 +10,9 @@
 #include <fstream>
 #include <functional>
 #include <gtest/gtest.h>
+#include <memory>
 #include <roo/runtime/dict.h>
 #include <roo/runtime/value.h>
-#include <memory>
 #include <sdl3_mock/mock_resources.h>
 #include <string>
 #include <system_error>
@@ -114,7 +114,8 @@ namespace
                                  {:file-name "assets/simples_pimples.png"}}}
                        :project-assets
                        {:images {:spritesheet
-                                 {:file-name )" << lisp_string(spritesheet_path.string()) << R"(
+                                 {:file-name )"
+            << lisp_string(spritesheet_path.string()) << R"(
                                   :name "Spritesheet"}}}}}
  :tilesets [{:id :loaded
              :label "Loaded"
@@ -236,13 +237,13 @@ namespace
 
     void load_main_mode()
     {
-      load_app(TilemapEditor::benchmark_808e9fd_manifest(),
-               TilemapEditor::main_namespace(),
-               TilemapEditor::benchmark_808e9fd_entry_files(),
-               {{TilemapEditor::benchmark_808e9fd_spritesheet_asset_path(),
-                 "assets/simples_pimples.png"},
-                {TilemapEditor::benchmark_808e9fd_example_map_path(),
-                 "example-maps/map1.edn"}});
+      load_app(
+        TilemapEditor::benchmark_808e9fd_manifest(),
+        TilemapEditor::main_namespace(),
+        TilemapEditor::benchmark_808e9fd_entry_files(),
+        {{TilemapEditor::benchmark_808e9fd_spritesheet_asset_path(),
+          "assets/simples_pimples.png"},
+         {TilemapEditor::benchmark_808e9fd_example_map_path(), "example-maps/map1.edn"}});
       load_program();
       frame_cycle();
       clear_render_ops();
@@ -252,11 +253,11 @@ namespace
     {
       ASSERT_NE(session().active_mode, nullptr);
       Roo::Dict::set_property(session().active_mode->state,
-                                 Roo::keyword("project-history-path"),
-                                 Roo::string(history_path.string()));
+                              Roo::keyword("project-history-path"),
+                              Roo::string(history_path.string()));
       Roo::Dict::set_property(session().active_mode->state,
-                                 Roo::keyword("recent-projects"),
-                                 Roo::vector({}));
+                              Roo::keyword("recent-projects"),
+                              Roo::vector({}));
     }
 
     void simulate_open_project_file(const std::string& path,
@@ -264,22 +265,21 @@ namespace
                                     const std::string& filename)
     {
       auto origin = Roo::map({Roo::keyword("view"),
-                                 Pixils::Script::ViewAdapter::make_ref(
-                                   *session().active_mode),
-                                 Roo::keyword("event"),
-                                 Roo::keyword("project/file-dialog-result")});
+                              Pixils::Script::ViewAdapter::wrap(session().active_mode),
+                              Roo::keyword("event"),
+                              Roo::keyword("project/file-dialog-result")});
       auto overrides = Roo::map({Roo::keyword("origin"), origin});
       session().push_mode("ui/tab-panel-empty", Roo::Constant::NIL, overrides);
       session().pop_mode(eval(R"({:type :confirm
                                       :mode :file-dialog/open
                                       :path )" +
-                                    lisp_string(path) +
-                                    R"(
+                              lisp_string(path) +
+                              R"(
                                       :directory )" +
-                                    lisp_string(directory) +
-                                    R"(
+                              lisp_string(directory) +
+                              R"(
                                       :filename )" +
-                                    lisp_string(filename) + R"(})"));
+                              lisp_string(filename) + R"(})"));
 
       frame_cycle();
       frame_cycle();

@@ -760,7 +760,7 @@ namespace
     {
       auto& app = app_from(args[0]);
       if (!app.session->active_mode) return Roo::Constant::NIL;
-      return Pixils::Script::ViewAdapter::make_ref(*app.session->active_mode);
+      return Pixils::Script::ViewAdapter::wrap(app.session->active_mode);
     }
 
     FUNC_IMPL(ActiveModeNameFunction,
@@ -832,7 +832,7 @@ namespace
         args.size() > 2 ? std::optional<std::string>(args[2]->str()) : std::nullopt;
       auto found = find_descendant(app.session->active_mode, args[1]->str(), state_text);
       if (!found) return Roo::Constant::NIL;
-      return Pixils::Script::ViewAdapter::make_ref(*found);
+      return Pixils::Script::ViewAdapter::wrap(found);
     }
 
     FUNC_IMPL(
@@ -852,7 +852,7 @@ namespace
       Roo::sptr_val_v result;
       for (const auto& view : views)
       {
-        result.push_back(Pixils::Script::ViewAdapter::make_ref(*view));
+        result.push_back(Pixils::Script::ViewAdapter::wrap(view));
       }
       return Roo::vector(result);
     }

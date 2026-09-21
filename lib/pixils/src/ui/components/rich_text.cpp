@@ -569,7 +569,7 @@ namespace Pixils::UI::Components
       return std::nullopt;
     }
 
-    Roo::sptr_val hit_payload(Runtime::View& view, const HitRun& hit)
+    Roo::sptr_val hit_payload(const std::shared_ptr<Runtime::View>& view, const HitRun& hit)
     {
       return Roo::map({Roo::keyword("index"),
                        Roo::number(static_cast<int>(hit.index)),
@@ -580,7 +580,7 @@ namespace Pixils::UI::Components
                        Roo::keyword("value"),
                        hit.value,
                        Roo::keyword("anchor"),
-                       Script::ViewAdapter::make_ref(view),
+                       Script::ViewAdapter::wrap(view),
                        Roo::keyword("anchor-bounds"),
                        Script::RectAdapter::make_unique(hit.bounds)});
     }
@@ -645,10 +645,10 @@ namespace Pixils::UI::Components
                               const std::string& event_name,
                               const Roo::sptr_val& payload)
     {
-      view.emit_event(
-        CustomEvent{Roo::keyword(event_name),
-                    payload,
-                    view.definition ? Roo::symbol(view.definition->name) : Roo::Constant::NIL});
+      view.emit_event(CustomEvent{
+        Roo::keyword(event_name),
+        payload,
+        view.definition ? Roo::symbol(view.definition->name) : Roo::Constant::NIL});
     }
 
     namespace Function
@@ -756,9 +756,10 @@ namespace Pixils::UI::Components
             (hit ? std::optional<int>(static_cast<int>(hit->index)) : std::nullopt))
           return args[0];
 
-        emit_rich_text_event(view,
-                             hit ? "rich-text/hover" : "rich-text/leave",
-                             hit ? hit_payload(view, *hit) : Roo::Constant::NIL);
+        emit_rich_text_event(
+          view,
+          hit ? "rich-text/hover" : "rich-text/leave",
+          hit ? hit_payload(hook_ctx.current_view, *hit) : Roo::Constant::NIL);
         return set_hovered_run_index(args[0], hit);
       }
 
@@ -800,7 +801,7 @@ namespace Pixils::UI::Components
         if (hit)
           emit_rich_text_event(*hook_ctx.current_view,
                                "rich-text/click",
-                               hit_payload(*hook_ctx.current_view, *hit));
+                               hit_payload(hook_ctx.current_view, *hit));
         return args[0];
       }
     } // namespace Function

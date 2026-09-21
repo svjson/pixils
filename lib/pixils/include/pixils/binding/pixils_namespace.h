@@ -909,7 +909,11 @@ namespace Pixils::Script
                   on_mouse_up,
                   on_mouse_wheel,
                   on_click,
-                  on_double_click));
+                  on_double_click),
+                 (),
+                 (explicit ViewAdapter(const std::shared_ptr<Runtime::View>& view);
+
+                  private : std::shared_ptr<Runtime::View> owner;));
   /*! @brief ModeAdapter - A Roo HostObject Adapter for Mode */
   NATIVE_ADAPTER(ModeAdapter, Runtime::Mode, (init, update, render));
   /*! @brief ComponentAdapter - A Roo HostObject Adapter for Component */

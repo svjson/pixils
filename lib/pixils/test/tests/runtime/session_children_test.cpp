@@ -1343,7 +1343,7 @@ TEST_F(SessionChildrenTest, pop_to_unwinds_to_the_target_frame_with_one_final_pa
   session.push_mode("intermediate-mode", Roo::Constant::NIL);
   session.push_mode(
     "pop-request-mode",
-    Roo::map({Roo::keyword("target"), Pixils::Script::ViewAdapter::make_ref(*target)}));
+    Roo::map({Roo::keyword("target"), Pixils::Script::ViewAdapter::wrap(target)}));
 
   session.update_mode();
   ASSERT_TRUE(session.process_messages());

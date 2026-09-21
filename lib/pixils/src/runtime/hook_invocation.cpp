@@ -240,7 +240,7 @@ namespace Pixils::Runtime
 
     HookContext& hook_context = Roo::obj<HookContext>(*args.back());
     hook_context.current_view = view;
-    ViewMutationTransaction transaction(*view);
+    ViewMutationTransaction transaction(view);
     auto* previous_transaction = hook_context.view_mutation;
     hook_context.view_mutation = &transaction;
     Roo::Context exec_ctx(runtime);

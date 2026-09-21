@@ -59,10 +59,9 @@ namespace Pixils::UI
 
       PIXILS_BENCHMARK_COUNT(event_handler_invocations);
       auto event_ref = Script::CustomEventAdapter::make_ref(event);
-      Roo::obj<HookContext>(*view_ctx).current_view =
-        std::shared_ptr<Runtime::View>(&receiver, [](Runtime::View*) {});
+      auto receiver_ref = receiver.shared_from_this();
+      Roo::obj<HookContext>(*view_ctx).current_view = receiver_ref;
       Roo::sptr_val_v event_args{receiver.state, event_ref, view_ctx};
-      auto receiver_ref = std::shared_ptr<Runtime::View>(&receiver, [](Runtime::View*) {});
       auto new_state =
         Runtime::invoke_hook(runtime, receiver_ref, it->second, event_args, receiver.state);
       if (new_state->type != Roo::Value::Type::NIL)
