@@ -28,6 +28,7 @@
 #include <roo/form.h>
 #include <roo/host/accessor.h>
 #include <roo/host/schema.h>
+#include <roo/runtime/deep_copy.h>
 #include <roo/runtime/dict.h>
 #include <roo/runtime/exec_node.h>
 #include <roo/runtime/lower.h>
@@ -1205,6 +1206,10 @@ namespace Pixils::Script
                       (interaction),
                       (style),
                       ("effective-style", effective_style),
+                      ("class", class_names),
+                      ("action-map", action_map),
+                      ("on-key-down", on_key_down),
+                      ("on-key-up", on_key_up),
                       ("on-click", on_click),
                       ("on-double-click", on_double_click),
                       ("on-mouse-down", on_mouse_down),
@@ -1278,6 +1283,40 @@ namespace Pixils::Script
   NOBJ_PROP_GET(ViewAdapter, effective_style)
   {
     return StyleAdapter::make_ref(object->get_object().effective_style);
+  }
+
+  NOBJ_PROP_GET(ViewAdapter, class_names)
+  {
+    const Runtime::View& view = object->get_object();
+    Roo::sptr_val_v class_names;
+    if (view.definition)
+    {
+      class_names.reserve(view.definition->class_names.size());
+      for (const std::string& class_name : view.definition->class_names)
+      {
+        class_names.push_back(Roo::keyword(class_name));
+      }
+    }
+    return Roo::vector(class_names);
+  }
+
+  NOBJ_PROP_GET(ViewAdapter, action_map)
+  {
+    const Runtime::View& view = object->get_object();
+    return view.definition ? Roo::deep_copy(view.definition->action_map)
+                           : Roo::Constant::NIL;
+  }
+
+  NOBJ_PROP_GET(ViewAdapter, on_key_down)
+  {
+    const Runtime::View& view = object->get_object();
+    return view.definition ? view.definition->on_key_down : Roo::Constant::NIL;
+  }
+
+  NOBJ_PROP_GET(ViewAdapter, on_key_up)
+  {
+    const Runtime::View& view = object->get_object();
+    return view.definition ? view.definition->on_key_up : Roo::Constant::NIL;
   }
 
   NOBJ_PROP_GET(ViewAdapter, on_click)
