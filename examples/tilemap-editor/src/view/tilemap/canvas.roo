@@ -389,23 +389,19 @@
 
 (defun rebuild-map-canvas-render-cache! [input render-map]
   (when (res/can-create-images?)
-
-      (ensure-map-render-cache-bundle!)
-      (res/remove-image! map-render-cache-image)
-      (res/create-image!
-       map-render-cache-image
-       {:size (map-canvas-cache-size input)}
-       (fn []
-         (tilemap-renderer/render-layers!
-          render-map
-          {:tilesets (:tilesets input)
-           :hidden-layer-indices (hidden-render-layer-indices input
-                                                              render-map)
-           :offset {:x 0 :y 0}
-           :zoom 1
-           :show-grid? false
-           :target-rect (render-map-cache-target-rect input)})))
-      map-render-cache-image))
+    (ensure-map-render-cache-bundle!)
+    (res/remove-image! map-render-cache-image)
+    (res/create-image!
+     map-render-cache-image
+     {:size (map-canvas-cache-size input)}
+     (fn []
+       (tilemap-renderer/render-layers! render-map {:tilesets (:tilesets input)
+                                                    :hidden-layers (hidden-render-layer-indices input render-map)
+                                                    :offset {:x 0 :y 0}
+                                                    :zoom 1
+                                                    :show-grid? false
+                                                    :target-rect (render-map-cache-target-rect input)})))
+    map-render-cache-image))
 
 (defun ensure-map-canvas-render-cache! [input render-map]
   (when (and (not (render-cache-image-exists?))
@@ -500,16 +496,14 @@
                :scale (or zoom 1)})))
 
 (defun draw-render-map-direct! [state render-map offset ctx]
-  (tilemap-renderer/render-layers!
-   render-map
-   {:tilesets (:tilesets state)
-    :hidden-layer-indices (hidden-render-layer-indices
-                           (map-canvas-render-input state)
-                           render-map)
-    :offset offset
-    :zoom (:zoom state)
-    :show-grid? false
-    :target-rect (canvas-target-rect ctx)}))
+  (tilemap-renderer/render-layers! render-map {:tilesets (:tilesets state)
+                                               :hidden-layers (-> state
+                                                                  (map-canvas-render-input)
+                                                                  (hidden-render-layer-indices render-map))
+                                               :offset offset
+                                               :zoom (:zoom state)
+                                               :show-grid? false
+                                               :target-rect (canvas-target-rect ctx)}))
 
 (defun draw-grid-overlay! [state render-map offset ctx]
   (when (:show-grid? state)
