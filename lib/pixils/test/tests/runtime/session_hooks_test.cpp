@@ -348,6 +348,80 @@ TEST_F(SessionHooksTest, mutate_view_replaces_class_action_map_and_input_hooks)
   EXPECT_EQ(registered_mode.on_double_click, registered_double_click);
 }
 
+TEST_F(SessionHooksTest, mutate_view_replaces_render_and_remaining_input_hooks)
+{
+  runtime.eval(R"(
+    (defun replacement-render [_state _ctx]
+      nil)
+    (defun replacement-input [state _event _ctx]
+      state)
+
+    (pixils/defmode patchable-mode
+      {:render (fn [_state _ctx] nil)
+       :on-key-held (fn [state _event _ctx] state)
+       :on-mouse-down (fn [state _event _ctx] state)
+       :on-mouse-up (fn [state _event _ctx] state)
+       :on-click (fn [state _event _ctx] state)
+       :on-mouse-enter (fn [state _event _ctx] state)
+       :on-mouse-leave (fn [state _event _ctx] state)
+       :on-mouse-motion (fn [state _event _ctx] state)
+       :on-mouse-wheel (fn [state _event _ctx] state)
+       :update (fn [state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx
+                                           (fn [draft]
+                                             (assoc draft
+                                                    :render replacement-render
+                                                    :on-key-held {[:key/left-ctrl :key/space] replacement-input}
+                                                    :on-mouse-down replacement-input
+                                                    :on-mouse-up replacement-input
+                                                    :on-click replacement-input
+                                                    :on-mouse-enter replacement-input
+                                                    :on-mouse-leave replacement-input
+                                                    :on-mouse-motion replacement-input
+                                                    :on-mouse-wheel replacement-input)))
+                   state))})
+  )");
+  auto modes = runtime.lookup(Pixils::Script::ID__PIXILS__MODES);
+  auto registered_value = Roo::Dict::get_property(modes, Roo::symbol("patchable-mode"));
+  auto& registered_mode = Roo::obj<Pixils::Runtime::Mode>(*registered_value);
+  auto registered_render = registered_mode.render;
+  auto registered_key_held = registered_mode.on_key_held;
+  auto registered_mouse_motion = registered_mode.on_mouse_motion;
+  auto registered_click = registered_mode.on_click;
+  session.push_mode("patchable-mode", Roo::Constant::NIL);
+  auto style_generation = session.active_mode->style_generation;
+  auto style_view_generation = session.active_mode->style_view.generation();
+
+  session.update_mode();
+
+  ASSERT_NE(session.active_mode->owned_mode, nullptr);
+  EXPECT_EQ(session.active_mode->definition->render, runtime.lookup("replacement-render"));
+  auto held_key = Roo::vector({Roo::keyword("key/left-ctrl"), Roo::keyword("key/space")});
+  EXPECT_EQ(Roo::Dict::get_property(session.active_mode->definition->on_key_held, held_key),
+            runtime.lookup("replacement-input"));
+  EXPECT_EQ(session.active_mode->definition->on_mouse_down,
+            runtime.lookup("replacement-input"));
+  EXPECT_EQ(session.active_mode->definition->on_mouse_up,
+            runtime.lookup("replacement-input"));
+  EXPECT_EQ(session.active_mode->definition->on_click, runtime.lookup("replacement-input"));
+  EXPECT_EQ(session.active_mode->definition->on_mouse_enter,
+            runtime.lookup("replacement-input"));
+  EXPECT_EQ(session.active_mode->definition->on_mouse_leave,
+            runtime.lookup("replacement-input"));
+  EXPECT_EQ(session.active_mode->definition->on_mouse_motion,
+            runtime.lookup("replacement-input"));
+  EXPECT_EQ(session.active_mode->definition->on_mouse_wheel,
+            runtime.lookup("replacement-input"));
+  EXPECT_EQ(session.active_mode->style_generation, style_generation);
+  EXPECT_EQ(session.active_mode->style_view.generation(), style_view_generation);
+
+  EXPECT_EQ(registered_mode.render, registered_render);
+  EXPECT_EQ(registered_mode.on_key_held, registered_key_held);
+  EXPECT_EQ(registered_mode.on_mouse_motion, registered_mouse_motion);
+  EXPECT_EQ(registered_mode.on_click, registered_click);
+}
+
 TEST_F(SessionHooksTest, mutate_view_can_clear_class_action_map_and_input_hooks)
 {
   runtime.eval(R"(
@@ -380,6 +454,81 @@ TEST_F(SessionHooksTest, mutate_view_can_clear_class_action_map_and_input_hooks)
   EXPECT_EQ(session.active_mode->definition->on_double_click, Roo::Constant::NIL);
 }
 
+TEST_F(SessionHooksTest, mutate_view_can_clear_render_and_remaining_input_hooks)
+{
+  runtime.eval(R"(
+    (pixils/defmode patchable-mode
+      {:render (fn [_state _ctx] nil)
+       :on-key-held (fn [state _event _ctx] state)
+       :on-mouse-down (fn [state _event _ctx] state)
+       :on-mouse-up (fn [state _event _ctx] state)
+       :on-click (fn [state _event _ctx] state)
+       :on-mouse-enter (fn [state _event _ctx] state)
+       :on-mouse-leave (fn [state _event _ctx] state)
+       :on-mouse-motion (fn [state _event _ctx] state)
+       :on-mouse-wheel (fn [state _event _ctx] state)
+       :update (fn [state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx
+                                           (fn [draft]
+                                             (assoc! draft
+                                                     :render nil
+                                                     :on-key-held nil
+                                                     :on-mouse-down nil
+                                                     :on-mouse-up nil
+                                                     :on-click nil
+                                                     :on-mouse-enter nil
+                                                     :on-mouse-leave nil
+                                                     :on-mouse-motion nil
+                                                     :on-mouse-wheel nil)))
+                   state))})
+  )");
+  session.push_mode("patchable-mode", Roo::Constant::NIL);
+
+  session.update_mode();
+
+  EXPECT_EQ(session.active_mode->definition->render, Roo::Constant::NIL);
+  EXPECT_EQ(session.active_mode->definition->on_key_held, Roo::Constant::NIL);
+  EXPECT_EQ(session.active_mode->definition->on_mouse_down, Roo::Constant::NIL);
+  EXPECT_EQ(session.active_mode->definition->on_mouse_up, Roo::Constant::NIL);
+  EXPECT_EQ(session.active_mode->definition->on_click, Roo::Constant::NIL);
+  EXPECT_EQ(session.active_mode->definition->on_mouse_enter, Roo::Constant::NIL);
+  EXPECT_EQ(session.active_mode->definition->on_mouse_leave, Roo::Constant::NIL);
+  EXPECT_EQ(session.active_mode->definition->on_mouse_motion, Roo::Constant::NIL);
+  EXPECT_EQ(session.active_mode->definition->on_mouse_wheel, Roo::Constant::NIL);
+}
+
+TEST_F(SessionHooksTest, mutated_held_key_map_and_mouse_motion_hooks_are_dispatched)
+{
+  runtime.eval(R"(
+    (defun replacement-held [state _event _ctx]
+      (assoc state :held? true))
+    (defun replacement-motion [state _event _ctx]
+      (assoc state :motion? true))
+
+    (pixils/defmode patchable-mode
+      {:init (fn [_state _ctx] {:held? false
+                                :motion? false})
+       :update (fn [state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx
+                                           (fn [draft]
+                                             (assoc draft
+                                                    :on-key-held {:key/space replacement-held}
+                                                    :on-mouse-motion replacement-motion)))
+                   state))})
+  )");
+  session.push_mode("patchable-mode", Roo::Constant::NIL);
+
+  session.update_mode();
+  session.active_mode->bounds = {0, 0, 100, 100};
+  input().key_down(SDLK_SPACE);
+  input().mouse_move({50, 50});
+  session.update_mode();
+
+  EXPECT_EQ(session.active_mode->state->to_string(), "{:held? true :motion? true}");
+}
+
 TEST_F(SessionHooksTest, mutate_view_equal_class_does_not_dirty_or_detach_view)
 {
   runtime.eval(R"(
@@ -403,12 +552,18 @@ TEST_F(SessionHooksTest, mutate_view_equal_class_does_not_dirty_or_detach_view)
   EXPECT_EQ(session.active_mode->style_view.generation(), style_view_generation);
 }
 
-TEST_F(SessionHooksTest, mutate_view_isolates_nested_action_map_until_commit)
+TEST_F(SessionHooksTest, mutate_view_isolates_nested_maps_until_commit)
 {
   runtime.eval(R"(
+    (defun original-held [state _event _ctx]
+      state)
+    (defun replacement-held [state _event _ctx]
+      state)
+
     (pixils/defmode patchable-mode
       {:action-map {:key/f2 {:action :game/new-game
                              :payload {:source :original}}}
+       :on-key-held {:key/space original-held}
        :update (fn [state ctx]
                  (do
                    (pixils.ui/mutate-view! ctx
@@ -417,6 +572,9 @@ TEST_F(SessionHooksTest, mutate_view_isolates_nested_action_map_until_commit)
                                                (assoc-in! draft
                                                           [:action-map :key/f2 :payload :source]
                                                           :mutated)
+                                               (assoc-in! draft
+                                                          [:on-key-held :key/space]
+                                                          replacement-held)
                                                (raise "mutation failed"))))
                    state))})
   )");
@@ -429,6 +587,9 @@ TEST_F(SessionHooksTest, mutate_view_isolates_nested_action_map_until_commit)
   auto payload = Roo::Dict::get_property(binding, Roo::keyword("payload"));
   EXPECT_EQ(Roo::Dict::get_property(payload, Roo::keyword("source"))->to_string(),
             ":original");
+  EXPECT_EQ(Roo::Dict::get_property(session.active_mode->definition->on_key_held,
+                                    Roo::keyword("key/space")),
+            runtime.lookup("original-held"));
   EXPECT_EQ(session.active_mode->owned_mode, nullptr);
 }
 
@@ -491,6 +652,27 @@ TEST_F(SessionHooksTest, mutate_view_rejects_invalid_supported_member)
 
   EXPECT_EQ(session.active_mode->owned_mode, nullptr);
   EXPECT_EQ(session.active_mode->definition->update, original_update);
+}
+
+TEST_F(SessionHooksTest, mutate_view_rejects_invalid_on_key_held)
+{
+  runtime.eval(R"(
+    (pixils/defmode patchable-mode
+      {:on-key-held (fn [state _event _ctx] state)
+       :update (fn [state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx
+                                           (fn [draft]
+                                             (assoc! draft :on-key-held 42)))
+                   state))})
+  )");
+  session.push_mode("patchable-mode", Roo::Constant::NIL);
+  auto original_key_held = session.active_mode->definition->on_key_held;
+
+  EXPECT_THROW(session.update_mode(), Roo::TypeError);
+
+  EXPECT_EQ(session.active_mode->owned_mode, nullptr);
+  EXPECT_EQ(session.active_mode->definition->on_key_held, original_key_held);
 }
 
 TEST_F(SessionHooksTest, push_mode_with_callable_init_hook_is_invoked)

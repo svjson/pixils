@@ -1209,12 +1209,17 @@ namespace Pixils::Script
                       ("class", class_names),
                       ("action-map", action_map),
                       (update),
+                      (render),
                       ("on-key-down", on_key_down),
+                      ("on-key-held", on_key_held),
                       ("on-key-up", on_key_up),
                       ("on-click", on_click),
                       ("on-double-click", on_double_click),
                       ("on-mouse-down", on_mouse_down),
                       ("on-mouse-up", on_mouse_up),
+                      ("on-mouse-enter", on_mouse_enter),
+                      ("on-mouse-leave", on_mouse_leave),
+                      ("on-mouse-motion", on_mouse_motion),
                       ("on-mouse-wheel", on_mouse_wheel));
 
   ViewAdapter::ViewAdapter(const std::shared_ptr<Runtime::View>& view)
@@ -1314,10 +1319,23 @@ namespace Pixils::Script
     return view.definition ? view.definition->update : Roo::Constant::NIL;
   }
 
+  NOBJ_PROP_GET(ViewAdapter, render)
+  {
+    const Runtime::View& view = object->get_object();
+    return view.definition ? view.definition->render : Roo::Constant::NIL;
+  }
+
   NOBJ_PROP_GET(ViewAdapter, on_key_down)
   {
     const Runtime::View& view = object->get_object();
     return view.definition ? view.definition->on_key_down : Roo::Constant::NIL;
+  }
+
+  NOBJ_PROP_GET(ViewAdapter, on_key_held)
+  {
+    const Runtime::View& view = object->get_object();
+    return view.definition ? Roo::deep_copy(view.definition->on_key_held)
+                           : Roo::Constant::NIL;
   }
 
   NOBJ_PROP_GET(ViewAdapter, on_key_up)
@@ -1348,6 +1366,24 @@ namespace Pixils::Script
   {
     const Runtime::View& v = object->get_object();
     return v.definition ? v.definition->on_mouse_down : Roo::Constant::NIL;
+  }
+
+  NOBJ_PROP_GET(ViewAdapter, on_mouse_enter)
+  {
+    const Runtime::View& view = object->get_object();
+    return view.definition ? view.definition->on_mouse_enter : Roo::Constant::NIL;
+  }
+
+  NOBJ_PROP_GET(ViewAdapter, on_mouse_leave)
+  {
+    const Runtime::View& view = object->get_object();
+    return view.definition ? view.definition->on_mouse_leave : Roo::Constant::NIL;
+  }
+
+  NOBJ_PROP_GET(ViewAdapter, on_mouse_motion)
+  {
+    const Runtime::View& view = object->get_object();
+    return view.definition ? view.definition->on_mouse_motion : Roo::Constant::NIL;
   }
 
   NOBJ_PROP_GET(ViewAdapter, on_mouse_wheel)

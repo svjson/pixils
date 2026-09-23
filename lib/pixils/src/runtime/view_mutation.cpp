@@ -22,8 +22,11 @@ namespace Pixils::Runtime
     static const Roo::MultiRef class_names_type(
       {&Roo::Type::KEYWORD, &Roo::Type::VECTOR_OF_KEYWORD},
       "Keyword|[Keyword]");
+    static const Roo::MultiRef key_held_type({&Roo::Type::FUNCTION, &Roo::Type::MAP},
+                                             "Function|Map");
     static const std::vector<DefinitionMember> members = {
       DefinitionMember{"update", &ViewDefinition::update, &Roo::Type::FUNCTION},
+      DefinitionMember{"render", &ViewDefinition::render, &Roo::Type::FUNCTION},
       DefinitionMember{"class",
                        nullptr,
                        &class_names_type,
@@ -31,9 +34,27 @@ namespace Pixils::Runtime
                        true},
       DefinitionMember{"action-map", &ViewDefinition::action_map, &Roo::Type::MAP},
       DefinitionMember{"on-key-down", &ViewDefinition::on_key_down, &Roo::Type::FUNCTION},
+      DefinitionMember{"on-key-held", &ViewDefinition::on_key_held, &key_held_type},
       DefinitionMember{"on-key-up", &ViewDefinition::on_key_up, &Roo::Type::FUNCTION},
+      DefinitionMember{"on-mouse-down",
+                       &ViewDefinition::on_mouse_down,
+                       &Roo::Type::FUNCTION},
+      DefinitionMember{"on-mouse-up", &ViewDefinition::on_mouse_up, &Roo::Type::FUNCTION},
+      DefinitionMember{"on-click", &ViewDefinition::on_click, &Roo::Type::FUNCTION},
       DefinitionMember{"on-double-click",
                        &ViewDefinition::on_double_click,
+                       &Roo::Type::FUNCTION},
+      DefinitionMember{"on-mouse-enter",
+                       &ViewDefinition::on_mouse_enter,
+                       &Roo::Type::FUNCTION},
+      DefinitionMember{"on-mouse-leave",
+                       &ViewDefinition::on_mouse_leave,
+                       &Roo::Type::FUNCTION},
+      DefinitionMember{"on-mouse-motion",
+                       &ViewDefinition::on_mouse_motion,
+                       &Roo::Type::FUNCTION},
+      DefinitionMember{"on-mouse-wheel",
+                       &ViewDefinition::on_mouse_wheel,
                        &Roo::Type::FUNCTION},
     };
     return members;

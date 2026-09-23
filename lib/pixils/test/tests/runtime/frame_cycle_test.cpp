@@ -91,6 +91,36 @@ TEST_F(FrameCycleTest, render_hook_produces_fill_rect_draw_op)
   EXPECT_EQ(ops[0].rendered_rect.h, 40);
 }
 
+TEST_F(FrameCycleTest, mutated_render_hook_is_used_on_the_next_render)
+{
+  runtime.eval(R"(
+    (defun replacement-render [_state _ctx]
+      (pixils.render/rect! {:x 3 :y 4}
+                           {:x 13 :y 24}
+                           {:fill true}))
+
+    (pixils/defmode test-mode
+      {:update (fn [state ctx]
+                 (do
+                   (pixils.ui/mutate-view! ctx
+                                           (fn [draft]
+                                             (assoc draft :render replacement-render)))
+                   state))})
+  )");
+  session.push_mode("test-mode", Roo::Constant::NIL);
+
+  session.update_mode();
+  session.render_mode();
+
+  auto& ops = render_target()->render_ops;
+  ASSERT_EQ(ops.size(), 1u);
+  EXPECT_EQ(ops[0].type, RenderOpType::FILL_RECT);
+  EXPECT_EQ(ops[0].rendered_rect.x, 3);
+  EXPECT_EQ(ops[0].rendered_rect.y, 4);
+  EXPECT_EQ(ops[0].rendered_rect.w, 10);
+  EXPECT_EQ(ops[0].rendered_rect.h, 20);
+}
+
 TEST_F(FrameCycleTest, render_hook_receives_render_context_with_buffer_dimensions)
 {
   // Given - render_ctx.buffer_dim is {320, 200} per RenderFixture
@@ -136,8 +166,7 @@ TEST_F(FrameCycleTest, full_frame_cycle_init_update_render)
   session.render_mode();
 
   // Then
-  auto count =
-    Roo::Dict::get_property(session.active_mode->state, Roo::keyword("ticks"));
+  auto count = Roo::Dict::get_property(session.active_mode->state, Roo::keyword("ticks"));
   EXPECT_EQ(count->num().get_int(), 1);
 
   auto& ops = render_target()->render_ops;
@@ -290,7 +319,7 @@ TEST_F(FrameCycleTest, empty_update_pass_skips_the_underlay_and_reaches_its_upda
   expect_active_frame_state(session, "coordinator-mode", "coordinator", "updated?");
   EXPECT_TRUE(Roo::is_truthy(
     *Roo::Dict::get_property(session.active_mode->state, Roo::keyword("event-received?"))));
-  EXPECT_TRUE(Roo::is_truthy(*Roo::Dict::get_property(
-    session.active_mode->state,
-    Roo::keyword("event-visible-during-update?"))));
+  EXPECT_TRUE(
+    Roo::is_truthy(*Roo::Dict::get_property(session.active_mode->state,
+                                            Roo::keyword("event-visible-during-update?"))));
 }

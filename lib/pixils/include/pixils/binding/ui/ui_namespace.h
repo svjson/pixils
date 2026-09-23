@@ -339,8 +339,11 @@ namespace Pixils::Script
      * map-readable complex value, supported members are read from that value,
      * validated, and staged until the current hook returns successfully. Any other
      * return value is a no-op, and unsupported members are ignored. Supported
-     * members are `:update`, `:class`, `:action-map`, `:on-key-down`, `:on-key-up`,
-     * and `:on-double-click`.
+     * members are `:update`, `:render`, `:class`, `:action-map`, `:on-key-down`,
+     * `:on-key-held`, `:on-key-up`, `:on-mouse-down`, `:on-mouse-up`,
+     * `:on-mouse-enter`, `:on-mouse-leave`, `:on-mouse-motion`, `:on-mouse-wheel`,
+     * `:on-click`, and `:on-double-click`. Hook members accept a function or
+     * `nil`; `:on-key-held` also accepts a key-handler map.
      *
      * Usage:
      * @code

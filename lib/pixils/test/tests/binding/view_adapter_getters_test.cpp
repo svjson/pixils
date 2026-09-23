@@ -5,6 +5,7 @@
 #include <roo/lang/func.h>
 #include <roo/lang/num.h>
 #include <roo/runtime/dict.h>
+#include <vector>
 
 TEST(ViewAdapterGettersTest, exposes_lifetime_safe_definition_values)
 {
@@ -64,4 +65,57 @@ TEST(ViewAdapterGettersTest, exposes_lifetime_safe_definition_values)
 
   EXPECT_EQ(Roo::Dict::get_property(source_payload, Roo::keyword("source"))->to_string(),
             ":keyboard");
+}
+
+TEST(ViewAdapterGettersTest, exposes_render_and_remaining_keyboard_and_mouse_hooks)
+{
+  std::vector<Roo::sptr_val> exposed_hooks;
+  Roo::sptr_val on_key_held;
+  auto source_held = Roo::map({Roo::keyword("key/space"), Roo::IncFunction::make()});
+  const Roo::Value* hook_address = nullptr;
+
+  {
+    Pixils::Runtime::ViewDefinition definition;
+    auto hook = Roo::IdentityFunction::make();
+    hook_address = hook.get();
+    definition.render = hook;
+    definition.on_key_held = source_held;
+    definition.on_mouse_down = hook;
+    definition.on_mouse_up = hook;
+    definition.on_click = hook;
+    definition.on_mouse_enter = hook;
+    definition.on_mouse_leave = hook;
+    definition.on_mouse_motion = hook;
+    definition.on_mouse_wheel = hook;
+
+    auto view = std::make_shared<Pixils::Runtime::View>();
+    view->definition = &definition;
+    auto adapter = Pixils::Script::ViewAdapter::wrap(view);
+
+    for (const char* property : {"render",
+                                 "on-mouse-down",
+                                 "on-mouse-up",
+                                 "on-click",
+                                 "on-mouse-enter",
+                                 "on-mouse-leave",
+                                 "on-mouse-motion",
+                                 "on-mouse-wheel"})
+    {
+      exposed_hooks.push_back(Roo::Dict::get_property(adapter, Roo::keyword(property)));
+    }
+    on_key_held = Roo::Dict::get_property(adapter, Roo::keyword("on-key-held"));
+
+    EXPECT_NE(on_key_held, source_held);
+  }
+
+  for (const auto& hook : exposed_hooks)
+  {
+    EXPECT_EQ(hook.get(), hook_address);
+  }
+  EXPECT_EQ(Roo::Dict::get_property(on_key_held, Roo::keyword("key/space")),
+            Roo::Dict::get_property(source_held, Roo::keyword("key/space")));
+
+  Roo::Dict::set_property(on_key_held, Roo::keyword("key/space"), Roo::DecFunction::make());
+  EXPECT_NE(Roo::Dict::get_property(on_key_held, Roo::keyword("key/space")),
+            Roo::Dict::get_property(source_held, Roo::keyword("key/space")));
 }
