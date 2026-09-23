@@ -110,6 +110,38 @@
     (is (= [{:id :br :tiles []}] (:tilesets opts)))
     (is (= {:x 1 :y 2} (:offset opts)))))
 
+
+
+
+;; pixils.tilemap.renderer/hidden-layer-indices
+
+(deftest hidden-layer-indices/resolves-ids-and-preserves-indices
+  (is (= [2 0]
+         (renderer/hidden-layer-indices [{:id :ground}
+                                         {:id :objects}
+                                         {:id :actors}]
+                                        [:actors 0 :unknown]))))
+
+(deftest hidden-layer-indices/uses-effective-layer-order
+  (is (= [1]
+         (renderer/hidden-layer-indices [{:id :actors}
+                                         {:id :ground}]
+                                        [:ground]))))
+
+
+
+;; pixils.tilemap.renderer/render-layers!
+
+(deftest render-layers!/resolves-hidden-ids-against-render-layer-overrides
+  (renderer/render-layers! {:width 1
+                            :height 1
+                            :layers [{:id :base
+                                      :tiles :invalid}]}
+                           {:layers [{:id :override
+                                      :tiles :invalid}]
+                            :hidden-layers [:override]
+                            :tile-substitutions {:force-roo-fallback true}}))
+
 (deftest prepared-tilesets-resolve-keyword-tile-refs
   (let [tile {:id :dirt :type :sprite}
         prepared (renderer/prepared-tilesets [{:id :br

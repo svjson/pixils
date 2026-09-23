@@ -8,7 +8,7 @@ workflow; those live in higher-level packages and applications.
 
 Install it from a Pixils package with:
 
-```clojure
+```roo
 {:dependencies {pixils-tilemap {:path "../../lib/pixils-tilemap"}}}
 ```
 
@@ -99,7 +99,8 @@ Useful renderer options:
 - `:tilesets` supplies tile definitions referenced by tile layers.
 - `:terrain-sets` supplies terrain definitions referenced by terrain layers.
 - `:layers` overrides the tilemap's own `:layers` for this render pass.
-- `:hidden-layer-indices` skips selected layer indexes.
+- `:hidden-layers` skips layers selected by ID or zero-based index. IDs resolve
+  against the effective `:layers` ordering, and unknown IDs are ignored.
 - `:offset` scrolls the rendered map in pixels.
 - `:zoom` scales tile size for rendering.
 - `:target-rect` clips rendering and limits work to visible cells.

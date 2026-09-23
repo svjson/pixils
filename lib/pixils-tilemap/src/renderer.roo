@@ -791,9 +791,9 @@
                    {:x (:end x-span) :y y}
                    tm/default-grid-color))))))
 
-(defun render-visible-layers! [tilemap tilesets tileset-lookup terrain-sets layers hidden-layer-indices offset zoom tile-substitutions show-grid? ranges]
+(defun render-visible-layers! [tilemap tilesets tileset-lookup terrain-sets layers hidden-layers offset zoom tile-substitutions show-grid? ranges]
   (for-indexed [index layer layers]
-    (when (not (contains? hidden-layer-indices index))
+    (when (not (contains? hidden-layers index))
       (render-layer! tilemap tilesets tileset-lookup terrain-sets layer offset zoom tile-substitutions ranges)))
   (when show-grid?
     (render-grid-overlay! tilemap offset zoom ranges)))
@@ -803,7 +803,7 @@
         tileset-lookup (render-prepared-tilesets-for-tilemap tilemap opts)
         terrain-sets (or (:terrain-sets opts) [])
         layers (or (:layers opts) (:layers tilemap) [])
-        hidden-layer-indices (or (:hidden-layer-indices opts) [])
+        hidden-layers (or (:hidden-layers opts) [])
         tile-substitutions (or (:tile-substitutions opts) {})
         offset (or (:offset opts) tm/default-offset)
         zoom (or (:zoom opts) tm/default-zoom)
@@ -815,32 +815,65 @@
                 tilemap)]
     (if target-rect
       (r/with-clip-rect target-rect
-        (render-visible-layers! tilemap
-                                tilesets
-                                tileset-lookup
-                                terrain-sets
-                                layers
-                                hidden-layer-indices
-                                render-offset
-                                zoom
-                                tile-substitutions
-                                (:show-grid? opts)
-                                ranges))
+                        (render-visible-layers! tilemap
+                                                tilesets
+                                                tileset-lookup
+                                                terrain-sets
+                                                layers
+                                                hidden-layers
+                                                render-offset
+                                                zoom
+                                                tile-substitutions
+                                                (:show-grid? opts)
+                                                ranges))
       (render-visible-layers! tilemap
                               tilesets
                               tileset-lookup
                               terrain-sets
                               layers
-                              hidden-layer-indices
+                              hidden-layers
                               render-offset
                               zoom
                               tile-substitutions
                               (:show-grid? opts)
                               ranges))))
 
-(defun render-layers! [tilemap opts]
-  (let [native-rendered? (render-impl/render-layers! tilemap opts)]
-    (when (not native-rendered?)
+(defun hidden-layer-indices
+  "Resolves hidden layer IDs and zero-based indices against rendered layers.
+
+   Args:
+   - `layers`: The effective ordered layer sequence for a render pass.
+   - `hidden-layers`: Layer IDs or integer zero-based layer indices. Unknown
+     IDs are ignored.
+
+   Returns:
+   Resolved numeric layer indices."
+  [layers hidden-layers]
+  (keep hidden-layers
+        (fn [hidden-layer]
+          (if (number? hidden-layer)
+            (int hidden-layer)
+            (find-index layers
+                        (fn [layer]
+                          (= hidden-layer (:id layer))))))))
+
+(defun render-layers!
+  "Renders the effective tilemap layers with renderer options.
+
+   Args:
+   - `tilemap`: The tilemap whose layers are rendered by default.
+   - `opts`: Rendering options. `:layers` replaces the tilemap layers for this
+     pass. `:hidden-layers` accepts layer IDs resolved against those effective
+     layers or zero-based layer indices; unknown IDs are ignored.
+
+   Returns:
+   An unspecified value."
+  [tilemap opts]
+  (let [layers (or (:layers opts) (:layers tilemap) [])
+        opts (assoc opts :hidden-layers
+                         (hidden-layer-indices layers (:hidden-layers opts)))
+        native-rendered? (render-impl/render-layers! tilemap opts)]
+    (unless native-rendered?
       (roo-render-layers! tilemap opts))))
 
 (defun render-options [tileset opts]

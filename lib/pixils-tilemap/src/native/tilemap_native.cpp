@@ -341,7 +341,7 @@ namespace
     if (nil_value(layers)) return true;
     if (!seq_value(layers)) return false;
 
-    auto hidden = prop(opts, "hidden-layer-indices");
+    auto hidden = prop(opts, "hidden-layers");
     int index = 0;
     for (const auto& layer : Roo::get_children(*layers))
     {
@@ -1306,7 +1306,7 @@ namespace
 
     RenderInput input = render_input(tilemap, opts);
     auto layers = layers_value(tilemap, opts);
-    auto hidden = prop(opts, "hidden-layer-indices");
+    auto hidden = prop(opts, "hidden-layers");
     if (nil_value(layers)) return true;
     if (!seq_value(layers)) return false;
     pad_render_ranges(&input, draw_range_padding_for_layers(rc, layers, hidden, input));

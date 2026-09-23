@@ -1,0 +1,9 @@
+(ns pixils.tilemap.render-impl-test
+  (:require proof.core
+            [pixils.tilemap.render-impl :as ri]))
+
+(deftest render-layers!/uses-hidden-layers-option
+  (is (= true
+         (ri/render-layers! {:layers [{:id :unsupported
+                                      :kind :unsupported}]}
+                            {:hidden-layers [0]}))))
