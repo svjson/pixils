@@ -112,8 +112,13 @@ Useful renderer options:
 is already render-ready. Callers do not opt in; unsupported render inputs fall
 back to the Roo renderer.
 
-The native path handles maps whose non-hidden layers are prepared tile-stack
-layers:
+The native path handles maps whose non-hidden layers are either ordinary
+materialized tile-ref layers or prepared tile-stack layers. For a tile-ref
+layer it resolves keyword and numeric tile refs against `:tilesets` from the
+tilemap followed by `:tilesets` from the render options; an explicitly supplied
+`:prepared-tilesets` lookup takes precedence.
+
+Prepared tile-stack layers use this direct-definition shape:
 
 ```clojure
 {:width 40
@@ -158,11 +163,11 @@ source rect or image size is used. The renderer pads visible ranges for these
 tiles so an oversized sprite can still draw when its anchor cell is just outside
 the viewport.
 
-The Roo renderer is used instead when any non-hidden layer is not
-`:prepared-tile-stack`, when `:show-grid?` is enabled, or when
-`:tile-substitutions` is non-empty. This includes ordinary tile-ref layers,
-terrain layers, unresolved tile-stack layers, and editor/debug rendering that
-needs grid or substitution behavior.
+The Roo renderer is used instead when any non-hidden layer is neither an
+ordinary `:data-kind :tile-ref` layer nor a `:prepared-tile-stack`, when
+`:show-grid?` is enabled, or when `:tile-substitutions` is non-empty. This
+includes terrain layers, unresolved tile-stack layers, and editor/debug
+rendering that needs grid or substitution behavior.
 
 Use `pixils.tilemap.render/tile!` when only a single tile needs to be drawn:
 

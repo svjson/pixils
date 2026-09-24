@@ -2,6 +2,8 @@ find_package(roo-package REQUIRED)
 
 add_library(pixils_tilemap_roo_native SHARED
   src/native/tilemap_native.cpp
+  src/native/tilemap_materializer.cpp
+  src/native/tilemap_renderer.cpp
 )
 
 set_target_properties(pixils_tilemap_roo_native PROPERTIES
