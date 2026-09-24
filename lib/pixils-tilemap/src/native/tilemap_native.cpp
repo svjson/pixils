@@ -1,4 +1,5 @@
 #include "tilemap_materializer.h"
+#include "tilemap_ops.h"
 #include "tilemap_renderer.h"
 #include <pixils/binding/pixils_namespace.h>
 #include <roo-package/native_abi.h>
