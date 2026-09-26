@@ -335,7 +335,11 @@ namespace Pixils::Tilemap
     if (!tile_ref || tile_ref->type != Roo::Value::Type::MAP) return false;
 
     auto data_kind = prop(tile_ref, "data-kind");
-    if (!nil_value(data_kind) && !keyword_named(data_kind, "tile-ref")) return false;
+    if (!nil_value(data_kind) && !keyword_named(data_kind, "tile-ref") &&
+        !keyword_named(data_kind, "terrain"))
+    {
+      return false;
+    }
     auto tile = prop(tile_ref, "tile");
     return supported_tile_ref(nil_value(tile) ? prop(tile_ref, "tile-ref") : tile);
   }
@@ -356,18 +360,61 @@ namespace Pixils::Tilemap
     return true;
   }
 
+  bool supported_terrain_layer(const Roo::sptr_val& layer)
+  {
+    if (!keyword_named(prop(layer, "data-kind"), "terrain")) return false;
+    auto tiles = prop(layer, "tiles");
+    if (!seq_value(tiles)) return true;
+    for (const auto& row : Roo::get_children(*tiles))
+    {
+      if (!seq_value(row)) continue;
+      for (const auto& terrain_ref : Roo::get_children(*row))
+      {
+        if (!nil_value(terrain_ref) && terrain_ref->type != Roo::Value::Type::KEYWORD &&
+            terrain_ref->type != Roo::Value::Type::NUMBER)
+        {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  bool supported_tile_stack_layer(const Roo::sptr_val& layer)
+  {
+    if (!keyword_named(prop(layer, "kind"), "tile-stack")) return false;
+    auto tiles = prop(layer, "tiles");
+    if (!seq_value(tiles)) return true;
+    for (const auto& row : Roo::get_children(*tiles))
+    {
+      if (!seq_value(row)) continue;
+      for (const auto& cell : Roo::get_children(*row))
+      {
+        if (nil_value(cell)) continue;
+        if (seq_value(cell))
+        {
+          for (const auto& tile_ref : Roo::get_children(*cell))
+            if (!supported_tile_ref(tile_ref)) return false;
+        }
+        else if (!supported_tile_ref(cell)) return false;
+      }
+    }
+    return true;
+  }
+
   struct TileLookup
   {
     std::unordered_map<std::string, std::vector<Roo::sptr_val>> tiles;
     std::unordered_map<std::string, std::unordered_map<std::string, Roo::sptr_val>> by_id;
     Roo::sptr_val prepared;
+    std::unordered_map<std::string, Roo::sptr_val> terrain_sets;
+    std::unordered_map<std::string, Roo::sptr_val> terrain_tiles;
   };
 
   TileLookup tile_lookup(const Roo::sptr_val& tilemap, const Roo::sptr_val& opts)
   {
     TileLookup out;
     out.prepared = prop(opts, "prepared-tilesets");
-    if (!nil_value(out.prepared)) return out;
 
     for (const auto& tilesets : {prop(tilemap, "tilesets"), prop(opts, "tilesets")})
     {
@@ -385,6 +432,15 @@ namespace Pixils::Tilemap
           tiles.push_back(tile);
           by_id[value_key(prop(tile, "id"))] = tile;
         }
+      }
+    }
+    auto terrain_sets = prop(opts, "terrain-sets");
+    if (seq_value(terrain_sets))
+    {
+      for (const auto& terrain_set : Roo::get_children(*terrain_sets))
+      {
+        std::string key = value_key(prop(terrain_set, "id"));
+        if (!out.terrain_sets.contains(key)) out.terrain_sets.emplace(key, terrain_set);
       }
     }
     return out;
@@ -424,16 +480,80 @@ namespace Pixils::Tilemap
     return found->second[index];
   }
 
-  Roo::sptr_val tileset_for_tile_ref(const Roo::sptr_val& layer,
-                                     const Roo::sptr_val& tile_ref)
+  Roo::sptr_val raw_tile_definition(const TileLookup& lookup,
+                                    const Roo::sptr_val& tileset,
+                                    const Roo::sptr_val& tile_ref)
   {
-    if (!tile_ref || tile_ref->type != Roo::Value::Type::MAP)
+    if (nil_value(tile_ref)) return Roo::Constant::NIL;
+    auto found = lookup.tiles.find(value_key(tileset));
+    if (found == lookup.tiles.end()) return Roo::Constant::NIL;
+    if (tile_ref->type == Roo::Value::Type::KEYWORD)
     {
-      return prop(layer, "tileset");
+      const auto& by_id = lookup.by_id.at(value_key(tileset));
+      auto tile = by_id.find(value_key(tile_ref));
+      return tile == by_id.end() ? Roo::Constant::NIL : tile->second;
     }
-    auto [has_tileset, tileset] =
-      Roo::Dict::find_property(tile_ref, Roo::keyword("tileset"));
-    return has_tileset ? tileset : prop(layer, "tileset");
+    if (tile_ref->type != Roo::Value::Type::NUMBER || found->second.empty())
+    {
+      return Roo::Constant::NIL;
+    }
+    int index = std::clamp(tile_ref->num().get_int(),
+                           0,
+                           static_cast<int>(found->second.size()) - 1);
+    return found->second[index];
+  }
+
+  Roo::sptr_val terrain_tile(TileLookup& lookup,
+                             const Roo::sptr_val& terrain_set_id,
+                             const Roo::sptr_val& terrain_ref)
+  {
+    if (nil_value(terrain_ref)) return Roo::Constant::NIL;
+    std::string cache_key = value_key(terrain_set_id) + "\n" + value_key(terrain_ref);
+    if (auto found = lookup.terrain_tiles.find(cache_key); found != lookup.terrain_tiles.end())
+    {
+      return found->second;
+    }
+
+    Roo::sptr_val resolved = Roo::Constant::NIL;
+    if (auto set = lookup.terrain_sets.find(value_key(terrain_set_id));
+        set != lookup.terrain_sets.end())
+    {
+      auto terrains = prop(set->second, "terrains");
+      if (seq_value(terrains))
+      {
+        auto definitions = Roo::get_children(*terrains);
+        Roo::sptr_val terrain = Roo::Constant::NIL;
+        if (terrain_ref->type == Roo::Value::Type::KEYWORD)
+        {
+          for (const auto& candidate : definitions)
+          {
+            if (value_key(prop(candidate, "id")) == value_key(terrain_ref))
+            {
+              terrain = candidate;
+              break;
+            }
+          }
+        }
+        else if (terrain_ref->type == Roo::Value::Type::NUMBER && !definitions.empty())
+        {
+          int index = std::clamp(terrain_ref->num().get_int(),
+                                 0,
+                                 static_cast<int>(definitions.size()) - 1);
+          terrain = definitions[index];
+        }
+        if (!nil_value(terrain))
+        {
+          auto tileset = prop(terrain, "tileset");
+          if (nil_value(tileset)) tileset = prop(set->second, "tileset");
+          auto preview = prop(terrain, "tile");
+          if (nil_value(preview)) preview = prop(terrain, "preview-tile");
+          if (nil_value(preview)) preview = prop(terrain, "preview");
+          resolved = raw_tile_definition(lookup, tileset, preview);
+        }
+      }
+    }
+    lookup.terrain_tiles.emplace(cache_key, resolved);
+    return resolved;
   }
 
   Roo::sptr_val tile_ref_value(const Roo::sptr_val& tile_ref)
@@ -443,11 +563,59 @@ namespace Pixils::Tilemap
     return nil_value(tile) ? prop(tile_ref, "tile-ref") : tile;
   }
 
+  Roo::sptr_val ref_layer_property(const Roo::sptr_val& layer,
+                                   const Roo::sptr_val& tile_ref,
+                                   const std::string& key)
+  {
+    if (tile_ref && tile_ref->type == Roo::Value::Type::MAP)
+    {
+      auto [present, value] = Roo::Dict::find_property(tile_ref, Roo::keyword(key));
+      if (present) return value;
+    }
+    return prop(layer, key);
+  }
+
+  Roo::sptr_val layer_cell_tile(TileLookup& lookup,
+                                const Roo::sptr_val& layer,
+                                const Roo::sptr_val& cell)
+  {
+    auto data_kind = ref_layer_property(layer, cell, "data-kind");
+    if (keyword_named(data_kind, "terrain"))
+    {
+      return terrain_tile(lookup, ref_layer_property(layer, cell, "terrain-set"),
+                          tile_ref_value(cell));
+    }
+    return tile_definition(lookup, ref_layer_property(layer, cell, "tileset"),
+                           tile_ref_value(cell));
+  }
+
+  std::vector<Roo::sptr_val> layer_cell_tiles(TileLookup& lookup,
+                                               const Roo::sptr_val& layer,
+                                               const Roo::sptr_val& cell)
+  {
+    if (keyword_named(prop(layer, "kind"), "tile-stack"))
+    {
+      std::vector<Roo::sptr_val> tiles;
+      auto refs = seq_value(cell) ? Roo::get_children(*cell)
+                                  : std::vector<Roo::sptr_val>{cell};
+      for (const auto& tile_ref : refs)
+      {
+        auto tile = layer_cell_tile(lookup, layer, tile_ref);
+        if (!nil_value(tile)) tiles.push_back(tile);
+      }
+      return tiles;
+    }
+    auto tile = layer_cell_tile(lookup, layer, cell);
+    return nil_value(tile) ? std::vector<Roo::sptr_val>{}
+                           : std::vector<Roo::sptr_val>{tile};
+  }
+
   bool supported_layer(const Roo::sptr_val& layer)
   {
     return layer && layer->type == Roo::Value::Type::MAP &&
-           (keyword_named(prop(layer, "kind"), "prepared-tile-stack") ||
-            supported_tile_ref_layer(layer));
+            (keyword_named(prop(layer, "kind"), "prepared-tile-stack") ||
+            supported_tile_ref_layer(layer) || supported_terrain_layer(layer) ||
+            supported_tile_stack_layer(layer));
   }
 
   bool can_render(const Roo::sptr_val& tilemap, const Roo::sptr_val& opts)
@@ -654,7 +822,7 @@ namespace Pixils::Tilemap
   DrawRangePadding draw_range_padding_for_layers(Pixils::RenderContext& rc,
                                                  const Roo::sptr_val& layers,
                                                  const Roo::sptr_val& hidden,
-                                                 const TileLookup& lookup,
+                                                 TileLookup& lookup,
                                                  const RenderInput& input)
   {
     if (!seq_value(layers)) return {};
@@ -684,12 +852,12 @@ namespace Pixils::Tilemap
                 padding = max_padding(padding, draw_range_padding_for_tile(rc, tile, input));
               }
             }
-            else if (auto tile = tile_definition(lookup,
-                                                 tileset_for_tile_ref(layer, cell),
-                                                 tile_ref_value(cell));
-                     !nil_value(tile))
+            else
             {
-              padding = max_padding(padding, draw_range_padding_for_tile(rc, tile, input));
+              for (const auto& tile : layer_cell_tiles(lookup, layer, cell))
+              {
+                padding = max_padding(padding, draw_range_padding_for_tile(rc, tile, input));
+              }
             }
           }
         }
@@ -1170,7 +1338,7 @@ namespace Pixils::Tilemap
 
   void render_layer(Pixils::RenderContext& rc,
                     const RenderInput& input,
-                    const TileLookup& lookup,
+                    TileLookup& lookup,
                     const Roo::sptr_val& layer)
   {
     auto tiles = prop(layer, "tiles");
@@ -1189,12 +1357,12 @@ namespace Pixils::Tilemap
             draw_tile(rc, tile, rect, input.zoom);
           }
         }
-        else if (auto tile = tile_definition(lookup,
-                                             tileset_for_tile_ref(layer, cell),
-                                             tile_ref_value(cell));
-                 !nil_value(tile))
+        else
         {
-          draw_tile(rc, tile, rect, input.zoom);
+          for (const auto& tile : layer_cell_tiles(lookup, layer, cell))
+          {
+            draw_tile(rc, tile, rect, input.zoom);
+          }
         }
       }
     }
@@ -1372,7 +1540,7 @@ namespace Pixils::Tilemap
   bool render_fractional_scaled_layers(Pixils::RenderContext& rc,
                                        const Roo::sptr_val& layers,
                                        const Roo::sptr_val& hidden,
-                                       const TileLookup& lookup,
+                                       TileLookup& lookup,
                                        const RenderInput& input)
   {
     if (!input.has_target_rect || input.zoom <= 0.0) return false;

@@ -1,8 +1,7 @@
 {:name pixils-tilemap
  :version "0.1.0"
  :description "Pixils tilemap runtime model and renderer."
- :dependencies {pixils "0.1.0"
-                proof "0.1.0"}
+ :dependencies {pixils "0.1.0"}
  :load-roots ["src"]
  :native-libraries [{:name "pixils-tilemap-native"
                      :version "0.1.0"
@@ -10,7 +9,10 @@
                      :namespaces [pixils.tilemap.render-impl
                                   pixils.tilemap.materialize
                                   pixils.tilemap.ops-impl]}]
- :namespace-roots {pixils.tilemap ["src" "test"]}
+ :namespace-roots {pixils.tilemap ["src"]}
+ :dev {:dependencies {proof "0.1.0"
+                      pixils-test "0.1.0"}
+       :namespace-roots {pixils.tilemap ["test"]}}
  :config {proof {:test-roots ["test"]}}
  :entry-points []
  :test-entry-points []}

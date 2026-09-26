@@ -1,0 +1,156 @@
+(ns pixils.tilemap.scenario.rendering-test
+  "Exercises native tilemap rendering through the Pixils test framebuffer."
+  (:require proof.core
+            [pixils.test :as px]))
+
+(defun rendered-colors
+  "Renders a tilemap through the native renderer and samples its framebuffer.
+
+   Args:
+   - `tilemap`: Renderable Pixils tilemap data.
+   - `opts`: Native renderer options.
+   - `samples`: Pixel coordinates to read after rendering.
+
+   Returns:
+   A sequence of RGBA color maps corresponding to `samples`."
+  [tilemap opts samples]
+  (let [app (px/make-app {:package-root "."
+                          :buffer-width 8
+                          :buffer-height 8})]
+    (px/eval!
+     app
+     "(ns pixils.tilemap.scenario.rendering-probe
+        (:require pixils
+                  [pixils.tilemap.render-impl :as ri]))
+
+      (pixils/defmode tilemap-rendering-probe
+        {:render (fn [tilemap _ctx]
+                   (ri/render-layers! tilemap (:render-opts tilemap)))})")
+    (px/push-mode-with-state! app 'tilemap-rendering-probe
+                              (assoc tilemap :render-opts opts))
+    (px/render! app)
+    (for [sample samples]
+      (px/rendered-pixel app (:x sample) (:y sample)))))
+
+
+;; pixils.tilemap.render-impl/render-layers!
+
+(deftest render-layers!/hides-selected-layer
+  (is (= [{:r 239 :g 71 :b 111 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :world
+                       :tiles [{:id :ground
+                                :type :color
+                                :color {:r 239 :g 71 :b 111 :a 255}}
+                               {:id :cover
+                                :type :color
+                                :color {:r 53 :g 181 :b 133 :a 255}}]}]
+           :layers [{:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:ground]]}
+                    {:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:cover]]}]}
+          {:hidden-layers [1]}
+          [{:x 2 :y 2}]))))
+
+(deftest render-layers!/renders-direct-tile-ref
+  (is (= [{:r 45 :g 137 :b 239 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :world
+                       :tiles [{:id :floor
+                                :type :color
+                                :color {:r 45 :g 137 :b 239 :a 255}}]}]
+           :layers [{:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:floor]]}]}
+          {}
+          [{:x 2 :y 2}]))))
+
+(deftest render-layers!/renders-qualified-tile-ref
+  (is (= [{:r 244 :g 180 :b 0 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :generated
+                       :tiles [{:id :transition
+                                :type :color
+                                :color {:r 244 :g 180 :b 0 :a 255}}]}]
+           :layers [{:data-kind :tile-ref
+                     :tiles [[{:tileset :generated
+                               :tile :transition}]]}]}
+          {}
+          [{:x 2 :y 2}]))))
+
+(deftest render-layers!/renders-terrain-preview-tile
+  (is (= [{:r 137 :g 87 :b 229 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :world
+                       :tiles [{:id :dirt
+                                :type :color
+                                :color {:r 137 :g 87 :b 229 :a 255}}]}]
+           :layers [{:data-kind :terrain
+                     :terrain-set :materials
+                     :tiles [[:earth]]}]}
+          {:terrain-sets [{:id :materials
+                           :tileset :world
+                           :terrains [{:id :earth
+                                       :tile :dirt}]}]}
+          [{:x 2 :y 2}]))))
+
+(deftest render-layers!/uses-terrain-preview-tileset
+  (is (= [{:r 5 :g 193 :b 229 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :base
+                       :tiles [{:id :dirt
+                                :type :color
+                                :color {:r 137 :g 87 :b 229 :a 255}}]}
+                      {:id :detail
+                       :tiles [{:id :gem
+                                :type :color
+                                :color {:r 5 :g 193 :b 229 :a 255}}]}]
+           :layers [{:data-kind :terrain
+                     :terrain-set :materials
+                     :tiles [[:ore]]}]}
+          {:terrain-sets [{:id :materials
+                           :tileset :base
+                           :terrains [{:id :ore
+                                       :tileset :detail
+                                       :preview-tile :gem}]}]}
+          [{:x 2 :y 2}]))))
+
+(deftest render-layers!/renders-tile-stack-in-order
+  (is (= [{:r 17 :g 172 :b 105 :a 255}
+          {:r 231 :g 76 :b 60 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :world
+                       :tiles [{:id :ground
+                                :type :color
+                                :color {:r 231 :g 76 :b 60 :a 255}}
+                               {:id :foliage
+                                :type :color
+                                :color {:r 17 :g 172 :b 105 :a 255}
+                                :mask {:kind :quadrants :part :nw}}]}]
+           :layers [{:kind :tile-stack
+                     :data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[[:ground :foliage]]]}]}
+          {}
+          [{:x 1 :y 1}
+           {:x 3 :y 3}]))))
