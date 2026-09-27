@@ -21,10 +21,19 @@
      app
      "(ns pixils.tilemap.scenario.rendering-probe
         (:require pixils
+                  [pixils.render :as r]
+                  [pixils.resource :as res]
                   [pixils.tilemap.render-impl :as ri]))
 
       (pixils/defmode tilemap-rendering-probe
         {:render (fn [tilemap _ctx]
+                   (res/create-bundle! :tilemap-rendering)
+                   (res/create-image! :tilemap-rendering/blue
+                                      {:size {:w 4 :h 4}}
+                                      (fn []
+                                        (r/rect! {:x 0 :y 0 :w 4 :h 4}
+                                                 {:fill true
+                                                  :color {:r 41 :g 128 :b 185 :a 255}})))
                    (ri/render-layers! tilemap (:render-opts tilemap)))})")
     (px/push-mode-with-state! app 'tilemap-rendering-probe
                               (assoc tilemap :render-opts opts))
@@ -88,6 +97,91 @@
                                :tile :transition}]]}]}
           {}
           [{:x 2 :y 2}]))))
+
+(deftest render-layers!/substitutes-tile-refs
+  (is (= [{:r 156 :g 39 :b 176 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :world
+                       :tiles [{:id :floor
+                                :type :color
+                                :color {:r 45 :g 137 :b 239 :a 255}}
+                               {:id :portal
+                                :type :color
+                                :color {:r 156 :g 39 :b 176 :a 255}}]}]
+           :layers [{:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:floor]]}]}
+          {:tile-substitutions {:floor {:tile :portal}}}
+          [{:x 2 :y 2}]))))
+
+(deftest render-layers!/substitutes-tile-refs-with-a-direct-replacement
+  (is (= [{:r 156 :g 39 :b 176 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :world
+                       :tiles [{:id :floor
+                                :type :color
+                                :color {:r 45 :g 137 :b 239 :a 255}}
+                               {:id :portal
+                                :type :color
+                                :color {:r 156 :g 39 :b 176 :a 255}}]}]
+           :layers [{:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:floor]]}]}
+          {:tile-substitutions {:floor :portal}}
+          [{:x 2 :y 2}]))))
+
+(deftest render-layers!/applies-executable-substitution-render-opts
+  (is (= [{:r 231 :g 76 :b 60 :a 255}
+          {:r 41 :g 128 :b 185 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :world
+                       :tiles [{:id :ground
+                                :type :color
+                                :color {:r 231 :g 76 :b 60 :a 255}}
+                               {:id :avatar
+                                :type :sprite
+                                :image :tilemap-rendering/blue}]}]
+           :layers [{:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:ground]]}
+                    {:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:avatar]]}]}
+          {:tile-substitutions
+           {:avatar {:render-opts (fn [{:keys [rect]}]
+                                    {:target (assoc rect :x 4)})}}}
+          [{:x 2 :y 2}
+           {:x 5 :y 2}]))))
+
+(deftest render-layers!/applies-substitution-render-opts-to-transition-overlays
+  (is (= [{:r 231 :g 76 :b 60 :a 255}
+          {:r 41 :g 128 :b 185 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :world
+                       :tiles [{:id :transition
+                                :type :transition-overlay
+                                :base {:tile-definition {:type :color
+                                                         :color {:r 231 :g 76 :b 60 :a 255}}}
+                                :overlay {:tile-definition {:type :sprite
+                                                            :image :tilemap-rendering/blue}}}]}]
+           :layers [{:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:transition]]}]}
+          {:tile-substitutions {:transition {:render-opts {:target {:x 4 :y 0 :w 4 :h 4}}}}}
+          [{:x 2 :y 2}
+           {:x 5 :y 2}]))))
 
 (deftest render-layers!/renders-terrain-preview-tile
   (is (= [{:r 137 :g 87 :b 229 :a 255}]

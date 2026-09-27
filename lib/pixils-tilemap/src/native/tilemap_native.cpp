@@ -66,7 +66,7 @@ namespace
     {
       Pixils::RenderContext& rc = Roo::obj<Pixils::RenderContext>(
         *ctx.lookup(Pixils::Script::ID__PIXILS__RENDER_CONTEXT));
-      return Roo::Value::boolean(Pixils::Tilemap::render_layers(rc, args[0], args[1]));
+      return Roo::Value::boolean(Pixils::Tilemap::render_layers(ctx, rc, args[0], args[1]));
     }
 
     EXEC_BODY(RenderMap, exec_native_render_map)

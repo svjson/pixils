@@ -15,6 +15,7 @@
 #include <memory>
 #include <optional>
 #include <roo-package/native_abi.h>
+#include <roo/context.h>
 #include <roo/exec.h>
 #include <roo/namespace.h>
 #include <roo/runtime/dict.h>
@@ -103,6 +104,13 @@ namespace Pixils::Tilemap
                  const Roo::sptr_val& tile,
                  const Pixils::Rect& rect,
                  double zoom);
+
+  void draw_tile(Roo::Context& roo_context,
+                 Pixils::RenderContext& rc,
+                 const Roo::sptr_val& tile,
+                 const Pixils::Rect& rect,
+                 double zoom,
+                 const Roo::sptr_val& render_opts);
 
   Pixils::Rect rect_from_map(const Roo::sptr_val& map)
   {
@@ -409,12 +417,14 @@ namespace Pixils::Tilemap
     Roo::sptr_val prepared;
     std::unordered_map<std::string, Roo::sptr_val> terrain_sets;
     std::unordered_map<std::string, Roo::sptr_val> terrain_tiles;
+    Roo::sptr_val substitutions;
   };
 
   TileLookup tile_lookup(const Roo::sptr_val& tilemap, const Roo::sptr_val& opts)
   {
     TileLookup out;
     out.prepared = prop(opts, "prepared-tilesets");
+    out.substitutions = prop(opts, "tile-substitutions");
 
     for (const auto& tilesets : {prop(tilemap, "tilesets"), prop(opts, "tilesets")})
     {
@@ -563,51 +573,94 @@ namespace Pixils::Tilemap
     return nil_value(tile) ? prop(tile_ref, "tile-ref") : tile;
   }
 
-  Roo::sptr_val ref_layer_property(const Roo::sptr_val& layer,
-                                   const Roo::sptr_val& tile_ref,
-                                   const std::string& key)
+  Roo::sptr_val substitution_for(const TileLookup& lookup, const Roo::sptr_val& tile_ref)
   {
-    if (tile_ref && tile_ref->type == Roo::Value::Type::MAP)
+    if (!lookup.substitutions || lookup.substitutions->type != Roo::Value::Type::MAP)
     {
-      auto [present, value] = Roo::Dict::find_property(tile_ref, Roo::keyword(key));
-      if (present) return value;
+      return Roo::Constant::NIL;
     }
-    return prop(layer, key);
+    return Roo::Dict::get_property(lookup.substitutions, tile_ref);
   }
 
-  Roo::sptr_val layer_cell_tile(TileLookup& lookup,
-                                const Roo::sptr_val& layer,
-                                const Roo::sptr_val& cell)
+  Roo::sptr_val substituted_tile_ref(const Roo::sptr_val& tile_ref,
+                                     const Roo::sptr_val& substitution)
   {
-    auto data_kind = ref_layer_property(layer, cell, "data-kind");
+    if (substitution && substitution->type == Roo::Value::Type::MAP)
+    {
+      auto replacement = prop(substitution, "tile");
+      return nil_value(replacement) ? tile_ref : replacement;
+    }
+    return nil_value(substitution) ? tile_ref : substitution;
+  }
+
+  Roo::sptr_val stack_ref_layer(const Roo::sptr_val& layer, const Roo::sptr_val& stack_ref)
+  {
+    if (!stack_ref || stack_ref->type != Roo::Value::Type::MAP) return layer;
+
+    auto out = Roo::Dict::shallow_copy(layer);
+    for (const auto& key : {"tileset", "data-kind", "terrain-set"})
+    {
+      auto [present, value] = Roo::Dict::find_property(stack_ref, Roo::keyword(key));
+      if (present) Roo::Dict::set_property(out, Roo::keyword(key), value);
+    }
+    return out;
+  }
+
+  Roo::sptr_val tile_for_ref(TileLookup& lookup,
+                             const Roo::sptr_val& layer,
+                             const Roo::sptr_val& tile_ref)
+  {
+    auto data_kind = prop(layer, "data-kind");
     if (keyword_named(data_kind, "terrain"))
     {
-      return terrain_tile(lookup, ref_layer_property(layer, cell, "terrain-set"),
-                          tile_ref_value(cell));
+      return terrain_tile(lookup, prop(layer, "terrain-set"), tile_ref);
     }
-    return tile_definition(lookup, ref_layer_property(layer, cell, "tileset"),
-                           tile_ref_value(cell));
+    return tile_definition(lookup, prop(layer, "tileset"), tile_ref);
   }
 
-  std::vector<Roo::sptr_val> layer_cell_tiles(TileLookup& lookup,
-                                               const Roo::sptr_val& layer,
-                                               const Roo::sptr_val& cell)
+  struct ResolvedTileRef
+  {
+    Roo::sptr_val tile;
+    Roo::sptr_val tile_ref;
+    Roo::sptr_val stack_ref;
+    Roo::sptr_val layer;
+    Roo::sptr_val substitution;
+  };
+
+  ResolvedTileRef resolve_tile_ref(TileLookup& lookup,
+                                   const Roo::sptr_val& layer,
+                                   const Roo::sptr_val& stack_ref)
+  {
+    Roo::sptr_val tile_ref = tile_ref_value(stack_ref);
+    Roo::sptr_val substitution = substitution_for(lookup, tile_ref);
+    Roo::sptr_val effective_layer = stack_ref_layer(layer, stack_ref);
+    Roo::sptr_val substituted_ref = substituted_tile_ref(tile_ref, substitution);
+    return {tile_for_ref(lookup, effective_layer, substituted_ref),
+            tile_ref,
+            stack_ref,
+            effective_layer,
+            substitution};
+  }
+
+  std::vector<ResolvedTileRef> layer_cell_tiles(TileLookup& lookup,
+                                                const Roo::sptr_val& layer,
+                                                const Roo::sptr_val& cell)
   {
     if (keyword_named(prop(layer, "kind"), "tile-stack"))
     {
-      std::vector<Roo::sptr_val> tiles;
+      std::vector<ResolvedTileRef> tiles;
       auto refs = seq_value(cell) ? Roo::get_children(*cell)
                                   : std::vector<Roo::sptr_val>{cell};
       for (const auto& tile_ref : refs)
       {
-        auto tile = layer_cell_tile(lookup, layer, tile_ref);
-        if (!nil_value(tile)) tiles.push_back(tile);
+        auto resolved = resolve_tile_ref(lookup, layer, tile_ref);
+        if (!nil_value(resolved.tile)) tiles.push_back(resolved);
       }
       return tiles;
     }
-    auto tile = layer_cell_tile(lookup, layer, cell);
-    return nil_value(tile) ? std::vector<Roo::sptr_val>{}
-                           : std::vector<Roo::sptr_val>{tile};
+    auto resolved = resolve_tile_ref(lookup, layer, cell);
+    return nil_value(resolved.tile) ? std::vector<ResolvedTileRef>{}
+                                    : std::vector<ResolvedTileRef>{resolved};
   }
 
   bool supported_layer(const Roo::sptr_val& layer)
@@ -621,13 +674,6 @@ namespace Pixils::Tilemap
   bool can_render(const Roo::sptr_val& tilemap, const Roo::sptr_val& opts)
   {
     if (truthy_prop(opts, "show-grid?")) return false;
-
-    auto substitutions = prop(opts, "tile-substitutions");
-    if (!nil_value(substitutions) && substitutions->type == Roo::Value::Type::MAP &&
-        !Roo::Dict::keys(*substitutions).empty())
-    {
-      return false;
-    }
 
     auto layers = layers_value(tilemap, opts);
     if (nil_value(layers)) return true;
@@ -856,7 +902,7 @@ namespace Pixils::Tilemap
             {
               for (const auto& tile : layer_cell_tiles(lookup, layer, cell))
               {
-                padding = max_padding(padding, draw_range_padding_for_tile(rc, tile, input));
+                padding = max_padding(padding, draw_range_padding_for_tile(rc, tile.tile, input));
               }
             }
           }
@@ -1083,6 +1129,113 @@ namespace Pixils::Tilemap
     render_texture(rc.renderer, texture, source_ptr, &dest);
   }
 
+  Roo::sptr_val rect_value(const Pixils::Rect& rect)
+  {
+    return Roo::map({Roo::keyword("x"), Roo::number(rect.x),
+                     Roo::keyword("y"), Roo::number(rect.y),
+                     Roo::keyword("w"), Roo::number(rect.w),
+                     Roo::keyword("h"), Roo::number(rect.h)});
+  }
+
+  Roo::sptr_val point_value(int x, int y)
+  {
+    return Roo::map({Roo::keyword("x"), Roo::number(x),
+                     Roo::keyword("y"), Roo::number(y)});
+  }
+
+  Roo::sptr_val image_render_options(const Roo::sptr_val& render_opts)
+  {
+    if (nil_value(render_opts)) return Roo::map({});
+    if (render_opts->type != Roo::Value::Type::MAP)
+    {
+      return Roo::map({Roo::keyword("pos"), render_opts});
+    }
+    if (!nil_value(prop(render_opts, "pos"))) return Roo::Dict::shallow_copy(render_opts);
+    auto [has_x, _x] = Roo::Dict::find_property(render_opts, Roo::keyword("x"));
+    auto [has_y, _y] = Roo::Dict::find_property(render_opts, Roo::keyword("y"));
+    if (has_x && has_y)
+    {
+      return Roo::map({Roo::keyword("pos"), render_opts});
+    }
+    return Roo::Dict::shallow_copy(render_opts);
+  }
+
+  void merge_image_options(Roo::sptr_val& target, const Roo::sptr_val& source)
+  {
+    if (!source || source->type != Roo::Value::Type::MAP) return;
+    for (const auto& key : Roo::Dict::keys(*source))
+    {
+      Roo::Dict::set_property(target, key, Roo::Dict::get_property(source, key));
+    }
+  }
+
+  void draw_texture_tile_with_options(Roo::Context& roo_context,
+                                      Pixils::RenderContext& rc,
+                                      const Roo::sptr_val& tile,
+                                      const Pixils::Rect& rect,
+                                      bool image_background,
+                                      double zoom,
+                                      const Roo::sptr_val& render_opts)
+  {
+    std::string bundle;
+    std::string asset;
+    if (!image_key(tile, &bundle, &asset))
+    {
+      draw_missing_tile(rc, rect);
+      return;
+    }
+
+    if (!rc.asset_registry) return;
+    SDL_Texture* texture = rc.asset_registry->get_image(bundle, asset);
+    if (!texture) return;
+
+    std::optional<SDL_Rect> source = source_rect(tile);
+    int source_w = 0;
+    int source_h = 0;
+    get_texture_size(texture, &source_w, &source_h);
+    if (source)
+    {
+      source_w = source->w;
+      source_h = source->h;
+    }
+    if (source_w <= 0 || source_h <= 0)
+    {
+      draw_missing_tile(rc, rect);
+      return;
+    }
+
+    if (image_background)
+    {
+      fill_rect(rc.renderer, rect, 0x12, 0x15, 0x18, 0xff);
+    }
+
+    Roo::sptr_val defaults;
+    if (explicit_draw_geometry(tile))
+    {
+      SDL_Rect target = explicit_draw_dest(tile, rect, source_w, source_h, zoom);
+      defaults = Roo::map({Roo::keyword("target"),
+                           rect_value(Pixils::Rect{target.x, target.y, target.w, target.h})});
+    }
+    else
+    {
+      SDL_Rect target = centered_dest(rect, source_w, source_h);
+      double scale = std::min(static_cast<double>(rect.w) / static_cast<double>(source_w),
+                              static_cast<double>(rect.h) / static_cast<double>(source_h));
+      defaults = Roo::map({Roo::keyword("pos"), point_value(target.x, target.y),
+                           Roo::keyword("scale"), Roo::Value::number(scale)});
+    }
+
+    Roo::sptr_val options = image_render_options(render_opts);
+    if (!image_background && source)
+    {
+      Roo::Dict::set_property(options,
+                              Roo::keyword("source"),
+                              rect_value(Pixils::Rect{source->x, source->y, source->w, source->h}));
+    }
+    merge_image_options(defaults, options);
+    roo_context.call("pixils.render/image!", {prop(tile, "image"), defaults});
+  }
+
   SDL_BlendMode erase_alpha_blend_mode()
   {
     static SDL_BlendMode mode =
@@ -1298,6 +1451,55 @@ namespace Pixils::Tilemap
     }
   }
 
+  void draw_transition_mask_tile(Roo::Context& roo_context,
+                                 Pixils::RenderContext& rc,
+                                 const Roo::sptr_val& tile,
+                                 const Pixils::Rect& rect,
+                                 double zoom,
+                                 const Roo::sptr_val& render_opts)
+  {
+    auto base = prop(prop(tile, "base"), "tile-definition");
+    auto overlay = prop(prop(tile, "overlay"), "tile-definition");
+    if (!nil_value(base))
+    {
+      draw_tile(rc, base, rect, zoom);
+    }
+
+    SDL_Texture* image = ensure_transition_overlay_texture(
+      rc,
+      tile,
+      transition_tile_size(rect, zoom <= 0.0 ? 1.0 : zoom));
+    if (image)
+    {
+      draw_texture_tile_with_options(roo_context, rc, tile, rect, false, zoom, render_opts);
+    }
+    else if (!nil_value(overlay))
+    {
+      Roo::sptr_val overlay_opts = Roo::map({Roo::keyword("opacity"), Roo::number(0.5)});
+      merge_image_options(overlay_opts, image_render_options(render_opts));
+      draw_tile(roo_context, rc, overlay, rect, zoom, overlay_opts);
+    }
+  }
+
+  void draw_transition_overlay_tile(Roo::Context& roo_context,
+                                    Pixils::RenderContext& rc,
+                                    const Roo::sptr_val& tile,
+                                    const Pixils::Rect& rect,
+                                    double zoom,
+                                    const Roo::sptr_val& render_opts)
+  {
+    auto base = prop(prop(tile, "base"), "tile-definition");
+    auto overlay = prop(prop(tile, "overlay"), "tile-definition");
+    if (!nil_value(base))
+    {
+      draw_tile(rc, base, rect, zoom);
+    }
+    if (!nil_value(overlay))
+    {
+      draw_tile(roo_context, rc, overlay, rect, zoom, render_opts);
+    }
+  }
+
   void draw_tile(Pixils::RenderContext& rc,
                  const Roo::sptr_val& tile,
                  const Pixils::Rect& rect,
@@ -1336,7 +1538,76 @@ namespace Pixils::Tilemap
     }
   }
 
-  void render_layer(Pixils::RenderContext& rc,
+  Roo::sptr_val substitution_render_options(Roo::Context& roo_context,
+                                            const ResolvedTileRef& resolved,
+                                            const RenderInput& input,
+                                            const Pixils::Rect& rect,
+                                            int x,
+                                            int y)
+  {
+    if (!resolved.substitution || resolved.substitution->type != Roo::Value::Type::MAP)
+    {
+      return Roo::Constant::NIL;
+    }
+
+    auto render_opts = prop(resolved.substitution, "render-opts");
+    if (render_opts->type != Roo::Value::Type::FUNCTION) return render_opts;
+
+    Roo::sptr_val render_context = Roo::map(
+      {Roo::keyword("rect"), rect_value(rect),
+       Roo::keyword("x"), Roo::number(x),
+       Roo::keyword("y"), Roo::number(y),
+       Roo::keyword("tile-ref"), resolved.tile_ref,
+       Roo::keyword("stack-ref"), resolved.stack_ref,
+       Roo::keyword("tile"), resolved.tile,
+       Roo::keyword("layer"), resolved.layer,
+       Roo::keyword("offset"), point_value(input.offset.x, input.offset.y),
+       Roo::keyword("zoom"), Roo::Value::number(input.zoom)});
+    Roo::sptr_val_v args{render_context};
+    return Roo::invoke_indirect_callable(roo_context,
+                                         render_opts,
+                                         args,
+                                         Roo::InvocationOperation::APPLYING);
+  }
+
+  void draw_tile(Roo::Context& roo_context,
+                 Pixils::RenderContext& rc,
+                 const Roo::sptr_val& tile,
+                 const Pixils::Rect& rect,
+                 double zoom,
+                 const Roo::sptr_val& render_opts)
+  {
+    if (nil_value(render_opts))
+    {
+      draw_tile(rc, tile, rect, zoom);
+      return;
+    }
+
+    std::string type = value_name(prop(tile, "type"));
+    if (type == "image")
+    {
+      draw_texture_tile_with_options(roo_context, rc, tile, rect, true, zoom, render_opts);
+    }
+    else if (type == "sprite")
+    {
+      draw_texture_tile_with_options(roo_context, rc, tile, rect, false, zoom, render_opts);
+    }
+    else if (type == "transition-mask")
+    {
+      draw_transition_mask_tile(roo_context, rc, tile, rect, zoom, render_opts);
+    }
+    else if (type == "transition-overlay")
+    {
+      draw_transition_overlay_tile(roo_context, rc, tile, rect, zoom, render_opts);
+    }
+    else
+    {
+      draw_tile(rc, tile, rect, zoom);
+    }
+  }
+
+  void render_layer(Roo::Context& roo_context,
+                    Pixils::RenderContext& rc,
                     const RenderInput& input,
                     TileLookup& lookup,
                     const Roo::sptr_val& layer)
@@ -1359,9 +1630,14 @@ namespace Pixils::Tilemap
         }
         else
         {
-          for (const auto& tile : layer_cell_tiles(lookup, layer, cell))
+          for (const auto& resolved : layer_cell_tiles(lookup, layer, cell))
           {
-            draw_tile(rc, tile, rect, input.zoom);
+            draw_tile(roo_context,
+                      rc,
+                      resolved.tile,
+                      rect,
+                      input.zoom,
+                      substitution_render_options(roo_context, resolved, input, rect, x, y));
           }
         }
       }
@@ -1537,7 +1813,8 @@ namespace Pixils::Tilemap
     }
   }
 
-  bool render_fractional_scaled_layers(Pixils::RenderContext& rc,
+  bool render_fractional_scaled_layers(Roo::Context& roo_context,
+                                       Pixils::RenderContext& rc,
                                        const Roo::sptr_val& layers,
                                        const Roo::sptr_val& hidden,
                                        TileLookup& lookup,
@@ -1576,7 +1853,7 @@ namespace Pixils::Tilemap
       {
         if (!int_vector_contains(hidden, index))
         {
-          render_layer(rc, plan.source_input, lookup, layer);
+          render_layer(roo_context, rc, plan.source_input, lookup, layer);
         }
         index++;
       }
@@ -1610,7 +1887,8 @@ namespace Pixils::Tilemap
     return true;
   }
 
-  bool render_layers_impl(Pixils::RenderContext& rc,
+  bool render_layers_impl(Roo::Context& roo_context,
+                     Pixils::RenderContext& rc,
                      const Roo::sptr_val& tilemap,
                      const Roo::sptr_val& opts)
   {
@@ -1625,7 +1903,7 @@ namespace Pixils::Tilemap
     pad_render_ranges(&input, draw_range_padding_for_layers(rc, layers, hidden, lookup, input));
 
     if (input.has_target_rect && has_fractional_scaled_tile_size(input) &&
-        render_fractional_scaled_layers(rc, layers, hidden, lookup, input))
+        render_fractional_scaled_layers(roo_context, rc, layers, hidden, lookup, input))
     {
       return true;
     }
@@ -1647,7 +1925,7 @@ namespace Pixils::Tilemap
       {
         if (!int_vector_contains(hidden, index))
         {
-          render_layer(rc, input, lookup, layer);
+          render_layer(roo_context, rc, input, lookup, layer);
         }
         index++;
       }
@@ -1664,10 +1942,11 @@ namespace Pixils::Tilemap
 
   } // namespace
 
-  bool render_layers(Pixils::RenderContext& context,
+  bool render_layers(Roo::Context& roo_context,
+                     Pixils::RenderContext& context,
                      const Roo::sptr_val& tilemap,
                      const Roo::sptr_val& opts)
   {
-    return render_layers_impl(context, tilemap, opts);
+    return render_layers_impl(roo_context, context, tilemap, opts);
   }
 } // namespace Pixils::Tilemap
