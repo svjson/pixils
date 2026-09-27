@@ -66,6 +66,76 @@
           {:hidden-layers [1]}
           [{:x 2 :y 2}]))))
 
+(deftest render-layers!/renders-grid-with-the-default-color
+  (is (= [{:r 18 :g 21 :b 24 :a 255}
+          {:r 45 :g 137 :b 239 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :world
+                       :tiles [{:id :floor
+                                :type :color
+                                :color {:r 45 :g 137 :b 239 :a 255}}]}]
+           :layers [{:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:floor]]}]}
+          {:show-grid? true}
+          [{:x 0 :y 2}
+           {:x 2 :y 2}]))))
+
+(deftest render-layers!/renders-grid-with-a-supplied-color
+  (is (= [{:r 255 :g 209 :b 102 :a 255}
+          {:r 45 :g 137 :b 239 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :world
+                       :tiles [{:id :floor
+                                :type :color
+                                :color {:r 45 :g 137 :b 239 :a 255}}]}]
+           :layers [{:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:floor]]}]}
+          {:show-grid? {:r 255 :g 209 :b 102}}
+          [{:x 0 :y 2}
+           {:x 2 :y 2}]))))
+
+(deftest render-layers!/does-not-render-grid-when-disabled
+  (is (= [{:r 45 :g 137 :b 239 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :world
+                       :tiles [{:id :floor
+                                :type :color
+                                :color {:r 45 :g 137 :b 239 :a 255}}]}]
+           :layers [{:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:floor]]}]}
+          {:show-grid? false}
+          [{:x 0 :y 2}]))))
+
+(deftest render-layers!/renders-grid-after-fractional-target-rendering
+  (is (= [{:r 18 :g 21 :b 24 :a 255}]
+         (rendered-colors
+          {:width 2
+           :height 1
+           :tile-size 2
+           :tilesets [{:id :world
+                       :tiles [{:id :floor
+                                :type :color
+                                :color {:r 45 :g 137 :b 239 :a 255}}]}]
+           :layers [{:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:floor :floor]]}]}
+          {:show-grid? true
+           :target-rect {:x 0 :y 0 :w 6 :h 3}
+           :zoom 1.5}
+          [{:x 3 :y 1}]))))
+
 (deftest render-layers!/renders-direct-tile-ref
   (is (= [{:r 45 :g 137 :b 239 :a 255}]
          (rendered-colors

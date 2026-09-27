@@ -25,10 +25,12 @@ namespace Pixils::Tilemap
    *   usually tilesets.
    * @param opts Render options. `:layers` replaces tilemap layers; `:offset`,
    *   `:zoom`, `:target-rect`, `:hidden-layers`, `:tilesets`, and
-   *   `:prepared-tilesets` participate in native rendering.
+   *   `:prepared-tilesets` participate in native rendering. `:show-grid?`
+   *   accepts `true` for the native default grid color, `false` or `nil` to
+   *   omit the grid, or a Pixils color value for a custom grid color.
    * @return `true` after native rendering, including an empty effective layer
    *   sequence. Returns `false` before drawing if a visible layer is not a
-   *   supported shape or grid rendering requires the Roo renderer.
+   *   supported shape requires the Roo renderer.
    */
   bool render_layers(Roo::Context& roo_context,
                      Pixils::RenderContext& context,

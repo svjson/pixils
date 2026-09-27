@@ -35,6 +35,8 @@ namespace Pixils::Tilemap
     using Pixils::render_fill_rect;
     using Pixils::render_texture;
 
+    const Pixils::Color DEFAULT_GRID_COLOR{0x12, 0x15, 0x18};
+
   Roo::sptr_val prop(const Roo::sptr_val& map, const std::string& key)
   {
     if (!map || map->type != Roo::Value::Type::MAP) return Roo::Constant::NIL;
@@ -92,12 +94,6 @@ namespace Pixils::Tilemap
       throw Roo::TypeError(":" + key + " must be a number");
     }
     return value->num().get_double();
-  }
-
-  bool truthy_prop(const Roo::sptr_val& map, const std::string& key)
-  {
-    auto value = prop(map, key);
-    return value && Roo::is_truthy(*value);
   }
 
   void draw_tile(Pixils::RenderContext& rc,
@@ -673,8 +669,6 @@ namespace Pixils::Tilemap
 
   bool can_render(const Roo::sptr_val& tilemap, const Roo::sptr_val& opts)
   {
-    if (truthy_prop(opts, "show-grid?")) return false;
-
     auto layers = layers_value(tilemap, opts);
     if (nil_value(layers)) return true;
     if (!seq_value(layers)) return false;
@@ -1814,8 +1808,8 @@ namespace Pixils::Tilemap
   }
 
   bool render_fractional_scaled_layers(Roo::Context& roo_context,
-                                       Pixils::RenderContext& rc,
-                                       const Roo::sptr_val& layers,
+                                      Pixils::RenderContext& rc,
+                                      const Roo::sptr_val& layers,
                                        const Roo::sptr_val& hidden,
                                        TileLookup& lookup,
                                        const RenderInput& input)
@@ -1887,10 +1881,118 @@ namespace Pixils::Tilemap
     return true;
   }
 
+  std::optional<Pixils::Color> grid_color(Roo::Context& roo_context,
+                                          const Roo::sptr_val& opts)
+  {
+    auto value = prop(opts, "show-grid?");
+    if (nil_value(value) || (value->type == Roo::Value::Type::BOOL &&
+                             !Roo::is_truthy(*value)))
+    {
+      return std::nullopt;
+    }
+    if (value->type == Roo::Value::Type::BOOL) return DEFAULT_GRID_COLOR;
+
+    if (!Pixils::Script::HostType::COLOR.is_type_of(*value))
+    {
+      auto coercion = Pixils::Script::HostType::COLOR.coerce(roo_context, value);
+      if (!coercion.success)
+      {
+        throw Roo::TypeError(":show-grid? must be true, false, or a color");
+      }
+      value = coercion.result;
+    }
+    return Roo::obj<Pixils::Color>(*value);
+  }
+
+  int grid_line_position(int index, int max_count, int tile_size, int offset)
+  {
+    int position = (index * tile_size) - offset;
+    return index == max_count ? position - 1 : position;
+  }
+
+  void draw_grid_overlay(Roo::Context& roo_context,
+                         Pixils::RenderContext& rc,
+                         const Roo::sptr_val& opts,
+                         const RenderInput& input)
+  {
+    auto color = grid_color(roo_context, opts);
+    if (!color || !rc.renderer) return;
+
+    int x_count = input.ranges.x.end - input.ranges.x.start;
+    int y_count = input.ranges.y.end - input.ranges.y.start;
+    if (x_count <= 0 || y_count <= 0) return;
+
+    TileDim tile_size = scaled_tile_size(input);
+    SDL_SetRenderDrawBlendMode(rc.renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(rc.renderer, color->r, color->g, color->b, color->a);
+
+    int y_start = grid_line_position(input.ranges.y.start,
+                                     input.map_height,
+                                     tile_size.h,
+                                     input.render_offset.y);
+    int y_end = grid_line_position(input.ranges.y.end,
+                                   input.map_height,
+                                   tile_size.h,
+                                   input.render_offset.y);
+    for (int index = input.ranges.x.start; index <= input.ranges.x.end; index++)
+    {
+      int x = grid_line_position(index,
+                                 input.map_width,
+                                 tile_size.w,
+                                 input.render_offset.x);
+      SDL_RenderLine(rc.renderer, x, y_start, x, y_end);
+    }
+
+    int x_start = grid_line_position(input.ranges.x.start,
+                                     input.map_width,
+                                     tile_size.w,
+                                     input.render_offset.x);
+    int x_end = grid_line_position(input.ranges.x.end,
+                                   input.map_width,
+                                   tile_size.w,
+                                   input.render_offset.x);
+    for (int index = input.ranges.y.start; index <= input.ranges.y.end; index++)
+    {
+      int y = grid_line_position(index,
+                                 input.map_height,
+                                 tile_size.h,
+                                 input.render_offset.y);
+      SDL_RenderLine(rc.renderer, x_start, y, x_end, y);
+    }
+    SDL_SetRenderDrawBlendMode(rc.renderer, SDL_BLENDMODE_NONE);
+  }
+
+  void draw_grid_overlay_with_target_clip(Roo::Context& roo_context,
+                                          Pixils::RenderContext& rc,
+                                          const Roo::sptr_val& opts,
+                                          const RenderInput& input)
+  {
+    if (!input.has_target_rect)
+    {
+      draw_grid_overlay(roo_context, rc, opts, input);
+      return;
+    }
+
+    auto previous_clip = rc.current_clip_rect;
+    Pixils::Rect effective_clip = intersect_clip_rect(previous_clip, input.target_rect);
+    if (effective_clip.w <= 0 || effective_clip.h <= 0) return;
+    rc.set_clip_rect(effective_clip);
+    try
+    {
+      draw_grid_overlay(roo_context, rc, opts, input);
+    }
+    catch (...)
+    {
+      rc.set_clip_rect(previous_clip);
+      throw;
+    }
+    rc.set_clip_rect(previous_clip);
+  }
+
   bool render_layers_impl(Roo::Context& roo_context,
-                     Pixils::RenderContext& rc,
-                     const Roo::sptr_val& tilemap,
-                     const Roo::sptr_val& opts)
+                          Pixils::RenderContext& rc,
+                          const Roo::sptr_val& tilemap,
+                          const Roo::sptr_val& opts)
   {
     if (!can_render(tilemap, opts)) return false;
 
@@ -1898,13 +2000,18 @@ namespace Pixils::Tilemap
     TileLookup lookup = tile_lookup(tilemap, opts);
     auto layers = layers_value(tilemap, opts);
     auto hidden = prop(opts, "hidden-layers");
-    if (nil_value(layers)) return true;
+    if (nil_value(layers))
+    {
+      draw_grid_overlay_with_target_clip(roo_context, rc, opts, input);
+      return true;
+    }
     if (!seq_value(layers)) return false;
     pad_render_ranges(&input, draw_range_padding_for_layers(rc, layers, hidden, lookup, input));
 
     if (input.has_target_rect && has_fractional_scaled_tile_size(input) &&
         render_fractional_scaled_layers(roo_context, rc, layers, hidden, lookup, input))
     {
+      draw_grid_overlay_with_target_clip(roo_context, rc, opts, input);
       return true;
     }
 
@@ -1929,6 +2036,7 @@ namespace Pixils::Tilemap
         }
         index++;
       }
+      draw_grid_overlay(roo_context, rc, opts, input);
     }
     catch (...)
     {

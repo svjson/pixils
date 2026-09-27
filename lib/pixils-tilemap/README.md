@@ -106,7 +106,8 @@ Useful renderer options:
 - `:target-rect` clips rendering and limits work to visible cells.
 - `:tile-substitutions` maps tile refs to replacement tile refs, or maps with
   `{:tile replacement :render-opts opts}`.
-- `:show-grid?` draws the grid overlay.
+- `:show-grid?` draws the grid overlay: `true` uses its default color, while a
+  color value draws it in that color.
 
 `render-layers!` automatically uses the package's native renderer when the map
 is already render-ready. Callers do not opt in; unsupported render inputs fall
@@ -163,11 +164,10 @@ source rect or image size is used. The renderer pads visible ranges for these
 tiles so an oversized sprite can still draw when its anchor cell is just outside
 the viewport.
 
-The Roo renderer is used instead when any non-hidden layer is neither an
-ordinary `:data-kind :tile-ref` layer nor a `:prepared-tile-stack`, when
-`:show-grid?` is enabled, or when `:tile-substitutions` is non-empty. This
-includes terrain layers, unresolved tile-stack layers, and editor/debug
-rendering that needs grid or substitution behavior.
+The Roo renderer is used instead only when a non-hidden layer has a shape the
+native renderer does not yet support. The native path supports ordinary
+`:data-kind :tile-ref` and `:terrain` layers, `:tile-stack` and
+`:prepared-tile-stack` layers, grid overlays, and tile substitutions.
 
 Use `pixils.tilemap.render/tile!` when only a single tile needs to be drawn:
 
