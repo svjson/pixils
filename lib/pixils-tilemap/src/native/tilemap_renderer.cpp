@@ -1,6 +1,7 @@
 #include <pixils/asset/registry.h>
 #include <pixils/binding/color_namespace.h>
 #include <pixils/binding/pixils_namespace.h>
+#include <pixils/binding/point_namespace.h>
 #include <pixils/color.h>
 #include <pixils/context.h>
 #include <pixils/geom.h>
@@ -284,12 +285,9 @@ namespace Pixils::Tilemap
     input.tile_size = tile_dim_value(prop(tilemap, "tile-size"), 16);
     input.zoom = number_prop(opts, "zoom", 1.0);
 
-    auto offset = prop(opts, "offset");
-    if (!nil_value(offset))
-    {
-      input.offset.x = int_prop(offset, "x", 0);
-      input.offset.y = int_prop(offset, "y", 0);
-    }
+    const Pixils::Point& offset = Roo::obj<Pixils::Point>(*prop(opts, "offset"));
+    input.offset.x = static_cast<int>(offset.x);
+    input.offset.y = static_cast<int>(offset.y);
 
     auto target_rect = optional_rect_prop(opts, "target-rect");
     if (target_rect)

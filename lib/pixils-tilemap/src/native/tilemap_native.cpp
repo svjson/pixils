@@ -2,12 +2,15 @@
 #include "tilemap_ops.h"
 #include "tilemap_renderer.h"
 #include <pixils/binding/pixils_namespace.h>
+#include <pixils/binding/point_namespace.h>
+
+#include <exception>
+#include <memory>
 #include <roo-package/native_abi.h>
 #include <roo/exec.h>
 #include <roo/namespace.h>
+#include <roo/runtime/dict.h>
 #include <roo/runtime/value.h>
-#include <exception>
-#include <memory>
 #include <string>
 
 namespace
@@ -66,7 +69,25 @@ namespace
     {
       Pixils::RenderContext& rc = Roo::obj<Pixils::RenderContext>(
         *ctx.lookup(Pixils::Script::ID__PIXILS__RENDER_CONTEXT));
-      return Roo::Value::boolean(Pixils::Tilemap::render_layers(ctx, rc, args[0], args[1]));
+
+      Roo::sptr_val opts = Roo::Dict::shallow_copy(args[1]);
+      auto offset = Roo::Dict::get_property(*opts, "offset");
+      if (*offset == *Roo::Constant::NIL)
+      {
+        offset = Pixils::Script::PointAdapter::make_unique(0, 0);
+      }
+      else if (!Pixils::Script::HostType::POINT.is_type_of(*offset))
+      {
+        auto coercion = Pixils::Script::HostType::POINT.coerce(ctx, offset);
+        if (!coercion.success)
+        {
+          throw Roo::TypeError(":offset must be a point");
+        }
+        offset = coercion.result;
+      }
+      Roo::Dict::set_property(opts, Roo::keyword("offset"), offset);
+
+      return Roo::Value::boolean(Pixils::Tilemap::render_layers(ctx, rc, args[0], opts));
     }
 
     EXEC_BODY(RenderMap, exec_native_render_map)

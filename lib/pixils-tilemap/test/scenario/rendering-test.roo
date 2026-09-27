@@ -1,6 +1,7 @@
 (ns pixils.tilemap.scenario.rendering-test
   "Exercises native tilemap rendering through the Pixils test framebuffer."
   (:require proof.core
+            [pixils.point :as pt]
             [pixils.test :as px]))
 
 (defun rendered-colors
@@ -150,6 +151,44 @@
                      :tileset :world
                      :tiles [[:floor]]}]}
           {}
+          [{:x 2 :y 2}]))))
+
+(deftest render-layers!/uses-host-point-offsets
+  (is (= [{:r 156 :g 39 :b 176 :a 255}]
+         (rendered-colors
+          {:width 2
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :world
+                       :tiles [{:id :left
+                                :type :color
+                                :color {:r 45 :g 137 :b 239 :a 255}}
+                               {:id :right
+                                :type :color
+                                :color {:r 156 :g 39 :b 176 :a 255}}]}]
+           :layers [{:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:left :right]]}]}
+          {:offset (pt/+ {:x 0 :y 0} {:x 4 :y 0})}
+          [{:x 2 :y 2}]))))
+
+(deftest render-layers!/coerces-map-offsets-to-host-points
+  (is (= [{:r 156 :g 39 :b 176 :a 255}]
+         (rendered-colors
+          {:width 2
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :world
+                       :tiles [{:id :left
+                                :type :color
+                                :color {:r 45 :g 137 :b 239 :a 255}}
+                               {:id :right
+                                :type :color
+                                :color {:r 156 :g 39 :b 176 :a 255}}]}]
+           :layers [{:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:left :right]]}]}
+          {:offset {:x 4 :y 0}}
           [{:x 2 :y 2}]))))
 
 (deftest render-layers!/renders-qualified-tile-ref
