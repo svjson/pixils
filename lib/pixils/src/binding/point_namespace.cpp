@@ -7,6 +7,7 @@
 #include <roo/exception.h>
 #include <roo/host/object.h>
 #include <roo/host/schema.h>
+#include <roo/runtime/seq.h>
 
 namespace Pixils::Script
 {
@@ -103,6 +104,26 @@ namespace Pixils::Script
       const Point& b = Roo::obj<Point>(*args[1]);
 
       return Roo::number(a.distance_squared_to(b));
+    }
+
+    /** FarthestPoint - pixils.point/farthest */
+    FUNC_IMPL(FarthestPoint,
+              SIG((FN_ARGS((&HostType::POINT), (&HostType::VECTOR_OF_POINT)),
+                   EXEC_DISPATCH(&FarthestPoint::exec_farthest))));
+
+    EXEC_BODY(FarthestPoint, exec_farthest)
+    {
+      const Point& point = Roo::obj<Point>(*args[0]);
+      const auto candidates = Roo::get_children(*args[1]);
+      const auto farthest =
+        std::max_element(candidates.begin(),
+                         candidates.end(),
+                         [&point](const auto& a, const auto& b)
+                         {
+                           return point.distance_squared_to(Roo::obj<Point>(*a)) <
+                                  point.distance_squared_to(Roo::obj<Point>(*b));
+                         });
+      return farthest == candidates.end() ? Roo::Constant::NIL : *farthest;
     }
 
     /** DotProduct - pixils.point/dot */
@@ -340,12 +361,13 @@ namespace Pixils::Script
   PointNamespace::PointNamespace()
     : Roo::Namespace(std::string(NS__PIXILS__POINT))
   {
+    values.emplace(FN__CLAMP, Function::ClampPoint::make());
     values.emplace(FN__DISTANCE, Function::DistanceBetween::make());
     values.emplace(FN__DISTANCE_SQUARED, Function::DistanceSquared::make());
-    values.emplace(FN__DOT, Function::DotProduct::make());
-    values.emplace(FN__CLAMP, Function::ClampPoint::make());
     values.emplace(FN__DIVIDE, Function::PointDivision::make());
+    values.emplace(FN__DOT, Function::DotProduct::make());
     values.emplace(FN__EQUAL, Function::PointEquality::make());
+    values.emplace(FN__FARTHEST, Function::FarthestPoint::make());
     values.emplace(FN__INT_POINT, Function::IntPointFunction::make());
     values.emplace(FN__MAKE_POINT, Function::MakePoint::make());
     values.emplace(FN__MAX, Function::PointMaximum::make());

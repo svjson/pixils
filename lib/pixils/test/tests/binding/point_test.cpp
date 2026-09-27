@@ -6,6 +6,55 @@ class PointTest : public BaseFixture
 {
 };
 
+TEST_F(PointTest, farthest_uses_the_reference_position)
+{
+  EXPECT_EQ(runtime.eval("(pixils.point/= {:x 1 :y 1}"
+                         "  (pixils.point/farthest {:x 10 :y 20}"
+                         "                         [{:x 1 :y 1} {:x 12 :y 24}]))"),
+            Roo::Constant::BOOL_TRUE);
+}
+
+TEST_F(PointTest, farthest_uses_euclidean_distance)
+{
+  EXPECT_EQ(runtime.eval("(pixils.point/= {:x 5 :y 5}"
+                         "  (pixils.point/farthest {:x 0 :y 0}"
+                         "                         [{:x 6 :y 0} {:x 5 :y 5}]))"),
+            Roo::Constant::BOOL_TRUE);
+}
+
+TEST_F(PointTest, farthest_preserves_the_first_candidate_on_ties)
+{
+  EXPECT_EQ(runtime.eval("(pixils.point/= {:x 3 :y 4}"
+                         "  (pixils.point/farthest {:x 0 :y 0}"
+                         "                         [{:x 3 :y 4} {:x -5 :y 0}]))"),
+            Roo::Constant::BOOL_TRUE);
+}
+
+TEST_F(PointTest, farthest_handles_fractional_distances)
+{
+  EXPECT_EQ(runtime.eval("(pixils.point/= {:x -0.5 :y 0}"
+                         "  (pixils.point/farthest {:x 0 :y 0}"
+                         "                         [{:x 0.25 :y 0} {:x -0.5 :y 0}]))"),
+            Roo::Constant::BOOL_TRUE);
+}
+
+TEST_F(PointTest, farthest_returns_a_coincident_single_candidate)
+{
+  EXPECT_EQ(runtime.eval("(pixils.point/= {:x 2 :y 3}"
+                         "  (pixils.point/farthest {:x 2 :y 3} [{:x 2 :y 3}]))"),
+            Roo::Constant::BOOL_TRUE);
+}
+
+TEST_F(PointTest, farthest_returns_nil_for_an_empty_collection)
+{
+  EXPECT_EQ(runtime.eval("(pixils.point/farthest {:x 0 :y 0} [])"), Roo::Constant::NIL);
+}
+
+TEST_F(PointTest, farthest_returns_nil_for_a_nil_collection)
+{
+  EXPECT_EQ(runtime.eval("(pixils.point/farthest {:x 0 :y 0} nil)"), Roo::Constant::NIL);
+}
+
 TEST_F(PointTest, equality_compares_both_axes)
 {
   EXPECT_EQ(runtime.eval("(pixils.point/= {:x 10 :y 20} {:x 10 :y 20})"),

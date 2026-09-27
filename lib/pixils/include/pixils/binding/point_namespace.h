@@ -29,6 +29,7 @@ namespace Pixils::Script
   inline constexpr std::string_view FN__ROTATE = "rotate";
   inline constexpr std::string_view FN__DISTANCE = "distance";
   inline constexpr std::string_view FN__DISTANCE_SQUARED = "distance-squared";
+  inline constexpr std::string_view FN__FARTHEST = "farthest";
   inline constexpr std::string_view FN__DOT = "dot";
   inline constexpr std::string_view FN__CLAMP = "clamp";
   inline constexpr std::string_view FN__MAX = "max";
@@ -264,6 +265,29 @@ namespace Pixils::Script
      * @since 0.1.0
      */
     FUNC(DistanceSquared, distance_squared);
+
+    /*!
+     * @brief Selects the farthest candidate from a reference point.
+     * @since 0.1.0
+     *
+     * Compares planar Euclidean distances. Candidate order does not describe
+     * edges or a polygon; the first candidate wins equal-distance ties.
+     *
+     * Usage:
+     * @code
+     * (pixils.point/farthest {:x 0 :y 0} [{:x 1 :y 1}
+     *                                     {:x 3 :y 4}])
+     * => {:x 3 :y 4}
+     * @endcode
+     *
+     * | Arg    | Description                     |
+     * | ------ | ------------------------------- |
+     * | point  | Reference position.             |
+     * | points | Vector of candidate points.     |
+     *
+     * @return The farthest point, or nil for an empty or nil collection.
+     */
+    FUNC(FarthestPoint, farthest);
 
     /*!
      * @brief Calculate the squared distance between two points.
