@@ -4,19 +4,16 @@
 #include <pixils/binding/pixils_namespace.h>
 #include <pixils/binding/point_namespace.h>
 
-#include <exception>
 #include <memory>
-#include <roo-package/native_abi.h>
 #include <roo/exec.h>
 #include <roo/namespace.h>
 #include <roo/runtime/dict.h>
 #include <roo/runtime/value.h>
 #include <string>
+#include <vector>
 
 namespace
 {
-  std::string package_last_error;
-
   namespace Function
   {
     FUNC(RenderLayersBang, render_layers);
@@ -162,54 +159,16 @@ namespace
     }
   };
 
-  int load_native_package(const RooNativeHostV1* host)
-  {
-    package_last_error.clear();
-    try
-    {
-      auto ns = std::make_unique<RenderImplNamespace>();
-      ns->set_origin(Roo::Namespace::Origin::native());
-      if (host->register_namespace(host->user, ns.release()) != 0)
-      {
-        return 1;
-      }
-      auto materialize_ns = std::make_unique<MaterializeNamespace>();
-      materialize_ns->set_origin(Roo::Namespace::Origin::native());
-      if (host->register_namespace(host->user, materialize_ns.release()) != 0)
-      {
-        return 1;
-      }
-      auto ops_ns = std::make_unique<OpsImplNamespace>();
-      ops_ns->set_origin(Roo::Namespace::Origin::native());
-      if (host->register_namespace(host->user, ops_ns.release()) != 0)
-      {
-        return 1;
-      }
-      return 0;
-    }
-    catch (const std::exception& e)
-    {
-      package_last_error = e.what();
-      return 1;
-    }
-  }
-
-  const char* last_error()
-  {
-    return package_last_error.c_str();
-  }
 } // namespace
 
-extern "C" ROO_NATIVE_EXPORT const RooNativePackageV1* roo_native_package_v1()
+namespace Pixils::Tilemap
 {
-  static const RooNativePackageV1 package{
-    ROO_NATIVE_ABI_VERSION,
-    sizeof(RooNativePackageV1),
-    "pixils-tilemap-native",
-    "0.1.0",
-    ROO_NATIVE_CXX_ABI,
-    load_native_package,
-    last_error,
-  };
-  return &package;
-}
+  std::vector<std::unique_ptr<Roo::Namespace>> make_roo_native_namespaces()
+  {
+    std::vector<std::unique_ptr<Roo::Namespace>> namespaces;
+    namespaces.emplace_back(std::make_unique<RenderImplNamespace>());
+    namespaces.emplace_back(std::make_unique<MaterializeNamespace>());
+    namespaces.emplace_back(std::make_unique<OpsImplNamespace>());
+    return namespaces;
+  }
+} // namespace Pixils::Tilemap

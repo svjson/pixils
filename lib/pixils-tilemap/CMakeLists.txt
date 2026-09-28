@@ -1,6 +1,7 @@
 find_package(roo-package REQUIRED)
 
 add_library(pixils_tilemap_roo_native SHARED
+  src/native/native_package.cpp
   src/native/tilemap_native.cpp
   src/native/tilemap_materializer.cpp
   src/native/tilemap_ops.cpp
