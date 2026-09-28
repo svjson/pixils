@@ -1,9 +1,9 @@
-(ns pixils.tilemap.materialize-test
+(ns pixils.tilemap.projection-test
   (:require proof.core
-            [pixils.tilemap.materialize :as materialize]))
+            [pixils.tilemap.projection :as projection]))
 
 (deftest render-map-keeps-tile-ref-layers-render-ready
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     {:width 2
                      :height 1
                      :tile-size 16
@@ -18,7 +18,7 @@
            (:layers render-map)))))
 
 (deftest render-map-converts-terrain-layers-to-preview-tiles
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     {:width 2
                      :height 1
                      :terrain-sets [{:id :terrain
@@ -39,7 +39,7 @@
            (-> render-map :layers (nth 0) :tiles)))))
 
 (deftest render-map-preserves-empty-terrain-cells
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     {:width 2
                      :height 1
                      :terrain-sets [{:id :terrain
@@ -54,7 +54,7 @@
            (-> render-map :layers (nth 0) :tiles)))))
 
 (deftest render-map-splits-terrain-layer-by-preview-tileset
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     {:width 2
                      :height 1
                      :terrain-sets [{:id :terrain
@@ -76,7 +76,7 @@
            (-> render-map :layers (nth 1) :tiles)))))
 
 (deftest render-rect-crops-tile-ref-layers
-  (let [render-map (materialize/render-rect
+  (let [render-map (projection/render-rect
                     {:width 4
                      :height 3
                      :tile-size 16
@@ -95,7 +95,7 @@
            (-> render-map :layers (nth 0) :tiles)))))
 
 (deftest render-rect-converts-only-cropped-terrain-cells
-  (let [render-map (materialize/render-rect
+  (let [render-map (projection/render-rect
                     {:width 4
                      :height 3
                      :terrain-sets [{:id :terrain
@@ -121,7 +121,7 @@
            (-> render-map :layers (nth 0) :tiles)))))
 
 (deftest render-rect-splits-by-preview-tileset-inside-rect
-  (let [render-map (materialize/render-rect
+  (let [render-map (projection/render-rect
                     {:width 4
                      :height 2
                      :terrain-sets [{:id :terrain
@@ -147,7 +147,7 @@
            (-> render-map :layers (nth 1) :tiles)))))
 
 (deftest render-rect-emits-empty-split-layers-to-clear-stale-tiles
-  (let [render-map (materialize/render-rect
+  (let [render-map (projection/render-rect
                     {:width 2
                      :height 1
                      :terrain-sets [{:id :terrain
@@ -170,7 +170,7 @@
            (-> render-map :layers (nth 1) :tiles)))))
 
 (deftest render-map-applies-terrain-stamp-rules
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     {:width 3
                      :height 2
                      :terrain-sets [{:id :terrain
@@ -208,7 +208,7 @@
     (is (= :shore-n (get-in render-map [:layers 1 :tiles 1 1])))))
 
 (deftest render-map-terrain-stamp-rules-match_terrain_in_conditions
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     {:width 5
                      :height 2
                      :terrain-sets [{:id :terrain
@@ -280,7 +280,7 @@
                      [nil nil nil]]}]})
 
 (deftest render-map-terrain-stamp-rules-match_not_same_or_none
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     (not-same-or-none-test-tilemap))]
     (is (= :edge (get-in render-map [:layers 1 :tiles 1 0])))
     (is (= :edge (get-in render-map [:layers 1 :tiles 1 1])))
@@ -518,7 +518,7 @@
 
 (deftest render-map-applies-single-terrain-ring-rules-with-diagonal-neighbors
   (assert-cart-rail-ring-output
-   (materialize/render-map (cart-rail-ring-test-tilemap))))
+   (projection/render-map (cart-rail-ring-test-tilemap))))
 
 (def terrain-rule-as-test-tilemap
   {:width 2
@@ -580,7 +580,7 @@
 
 (deftest render-map-uses-terrain-rule-as-for-neighbor-matching
   (assert-terrain-rule-as-output
-   (materialize/render-map terrain-rule-as-test-tilemap)))
+   (projection/render-map terrain-rule-as-test-tilemap)))
 
 (def transition-mask-test-ref {:mask-set :soft-edge
                                :mask :north})
@@ -673,7 +673,7 @@
                   (= (:tileset layer) :world)))))
 
 (deftest transition-tile-definition-supports_explicit_preview_terrains
-  (let [tile (materialize/transition-tile-definition
+  (let [tile (projection/transition-tile-definition
               {:tilemap (transition-mask-test-tilemap)
                :source-layer nil
                :ruleset {:terrain-set :terrain}
@@ -693,7 +693,7 @@
            (:properties tile)))))
 
 (deftest transition-mask-materialization-inserts_dynamic_tile_refs_into_terrain_product_layer
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     (transition-mask-test-tilemap))
         generated-tileset (transition-mask-generated-tileset render-map)
         transition-layer (transition-mask-layer render-map)]
@@ -706,14 +706,14 @@
            (get-in transition-layer [:tiles 1 2])))))
 
 (deftest transition-mask-materialization-clears_original_terrain_cells_under_dynamic_refs
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     (transition-mask-test-tilemap))
         terrain-layer (transition-mask-world-layer render-map)]
     (is (nil? (get-in terrain-layer [:tiles 1 1])))
     (is (nil? (get-in terrain-layer [:tiles 1 2])))))
 
 (deftest transition-mask-materialization-builds_distinct_masked_tile_definition
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     (transition-mask-test-tilemap))
         generated-tile (head (:tiles (transition-mask-generated-tileset
                                       render-map)))]
@@ -738,7 +738,7 @@
   (let [mask-ref (assoc transition-mask-test-ref
                         :polarity
                         :solid-is-opposing)
-        render-map (materialize/render-map
+        render-map (projection/render-map
                     (assoc-in (transition-mask-test-tilemap)
                               [:rulesets 0 :rules 0 :output :layers 0
                                :transition-masks 0 0]
@@ -752,7 +752,7 @@
     (is (= :solid-is-opposing (:mask-polarity generated-tile)))))
 
 (deftest transition-mask-materialization-keeps_dynamic_refs_when_tile_variants_exist
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     (assoc (transition-mask-test-tilemap)
                            :tile-substitution-rules
                            [{:tileset :world
@@ -773,7 +773,7 @@
     (is (not= :water-variant transition-cell))))
 
 (deftest transition-mask-diagnostics-report_matching_generated_entries
-  (let [diagnostics (materialize/transition-mask-diagnostics
+  (let [diagnostics (projection/transition-mask-diagnostics
                      (transition-mask-test-tilemap))
         entry (head (:entries diagnostics))]
     (is (= true (:has-transition-mask-rules? diagnostics)))
@@ -794,7 +794,7 @@
            (-> entry :generated-tile :tileset)))))
 
 (deftest transition-mask-diagnostics-report_when_rules_do_not_match
-  (let [diagnostics (materialize/transition-mask-diagnostics
+  (let [diagnostics (projection/transition-mask-diagnostics
                      (assoc-in (transition-mask-test-tilemap)
                                [:layers 0 :tiles]
                                [[:water :water :sand]
@@ -804,7 +804,7 @@
     (is (= 0 (:generated-transition-entries diagnostics)))))
 
 (deftest transition-mask-diagnostics-report_missing_mask_references
-  (let [diagnostics (materialize/transition-mask-diagnostics
+  (let [diagnostics (projection/transition-mask-diagnostics
                      (assoc-in (transition-mask-test-tilemap)
                                [:rulesets 0 :rules 0
                                 :output :layers 0
@@ -822,7 +822,7 @@
 (deftest render-map-applies-terrain-stamp-transition-mask-rules
   (let [mask-ref {:mask-set :soft-edge
                   :mask :north}
-        render-map (materialize/render-map
+        render-map (projection/render-map
                     {:width 3
                      :height 2
                      :tile-size {:w 16 :h 16}
@@ -917,7 +917,7 @@
                    [:mask-source :tiles 0 :tile-definition :id])))))
 
 (deftest render-map-applies-terrain-stamp-transition-overlay-rules
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     {:width 2
                      :height 2
                      :tile-size {:w 16 :h 16}
@@ -988,7 +988,7 @@
 (deftest render-rect-applies-terrain-stamp-transition-mask-rules
   (let [mask-ref {:mask-set :soft-edge
                   :mask :north}
-        render-map (materialize/render-rect
+        render-map (projection/render-rect
                     {:width 3
                      :height 2
                      :tile-size {:w 16 :h 16}
@@ -1059,7 +1059,7 @@
                   (get-in tile [:overlay :tile])))))))
 
 (deftest render-map-keeps-source-for-unresolved-stamp-output-tile
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     {:width 3
                      :height 3
                      :tilesets [{:id :world
@@ -1093,7 +1093,7 @@
     (is (= :missing-cave-tile (get-in render-map [:layers 1 :tiles 1 1])))))
 
 (deftest render-map-respects-tilemap-show-terrain-rules-flag
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     {:width 3
                      :height 2
                      :show-terrain-rules? false
@@ -1132,7 +1132,7 @@
     (is (nil? (get-in render-map [:layers 1 :tiles 1 1])))))
 
 (deftest render-rect-applies-terrain-stamp-rules-inside-rect
-  (let [render-map (materialize/render-rect
+  (let [render-map (projection/render-rect
                     {:width 3
                      :height 2
                      :terrain-sets [{:id :terrain
@@ -1172,7 +1172,7 @@
     (is (= :shore-n (get-in render-map [:layers 1 :tiles 1 1])))))
 
 (deftest render-rect-keeps-source-for-unresolved-stamp-output-tile
-  (let [render-map (materialize/render-rect
+  (let [render-map (projection/render-rect
                     {:width 3
                      :height 3
                      :tilesets [{:id :world
@@ -1207,7 +1207,7 @@
     (is (= :missing-cave-tile (get-in render-map [:layers 1 :tiles 1 1])))))
 
 (deftest render-rect-respects-tilemap-show-terrain-rules-flag
-  (let [render-map (materialize/render-rect
+  (let [render-map (projection/render-rect
                     {:width 3
                      :height 2
                      :show-terrain-rules? false
@@ -1247,7 +1247,7 @@
     (is (nil? (get-in render-map [:layers 1 :tiles 1 1])))))
 
 (deftest render-rect-keeps-targetless-stamp-layer-id-stable
-  (let [render-map (materialize/render-rect
+  (let [render-map (projection/render-rect
                     {:width 3
                      :height 2
                      :terrain-sets [{:id :terrain
@@ -1280,7 +1280,7 @@
     (is (= :shore-n (get-in render-map [:layers 1 :tiles 1 1])))))
 
 (deftest render-rect-clamps-to-map-bounds
-  (let [render-map (materialize/render-rect
+  (let [render-map (projection/render-rect
                     {:width 3
                      :height 2
                      :layers [{:id :base
@@ -1295,7 +1295,7 @@
            (-> render-map :layers (nth 0) :tiles)))))
 
 (deftest render-map-applies-stable-weighted-tile-substitution-rules
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     {:width 5
                      :height 1
                      :tile-substitution-rules [{:tileset :world
@@ -1313,7 +1313,7 @@
            (-> render-map :layers (nth 0) :tiles)))))
 
 (deftest render-map-ignores-unknown-tile-substitution-algorithms
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     {:width 1
                      :height 1
                      :tile-substitution-rules [{:tileset :world
@@ -1328,7 +1328,7 @@
            (-> render-map :layers (nth 0) :tiles)))))
 
 (deftest render-map-mixes-equal-weight-substitutions-by-position
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     {:width 9
                      :height 1
                      :tile-substitution-rules [{:tileset :world
@@ -1355,7 +1355,7 @@
               (-> render-map :layers (nth 0) :tiles)))))
 
 (deftest render-map-applies-tile-substitution-rules-after-terrain
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     {:width 1
                      :height 1
                      :terrain-sets [{:id :terrain
@@ -1375,7 +1375,7 @@
            (get-in render-map [:layers 0 :tiles 0 0])))))
 
 (deftest render-map-applies-tile-defined-substitutions-after-terrain
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     {:width 1
                      :height 1
                      :tilesets [{:id :world
@@ -1397,7 +1397,7 @@
            (get-in render-map [:layers 0 :tiles 0 0])))))
 
 (deftest render-map-scopes-tile-substitution-rules-by-tileset
-  (let [render-map (materialize/render-map
+  (let [render-map (projection/render-map
                     {:width 1
                      :height 1
                      :tile-substitution-rules [{:tileset :world
@@ -1430,8 +1430,8 @@
                            :tileset :world
                            :tiles [[:floor :floor :floor :floor]
                                    [:floor :floor :floor :floor]]}]}
-        full (materialize/render-map tilemap)
-        rect (materialize/render-rect tilemap
+        full (projection/render-map tilemap)
+        rect (projection/render-rect tilemap
                                                   {:x 1 :y 1 :w 2 :h 1})]
     (is (= [[(get-in full [:layers 0 :tiles 1 1])
              (get-in full [:layers 0 :tiles 1 2])]]

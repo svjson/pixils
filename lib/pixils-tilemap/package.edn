@@ -7,7 +7,7 @@
                      :version "0.1.0"
                      :path "native"
                      :namespaces [pixils.tilemap.render-impl
-                                  pixils.tilemap.materialize
+                                  pixils.tilemap.projection
                                   pixils.tilemap.ops-impl]}]
  :namespace-roots {pixils.tilemap ["src"]}
  :dev {:dependencies {proof "0.1.0"

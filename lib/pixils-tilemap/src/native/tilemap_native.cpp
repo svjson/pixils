@@ -133,11 +133,11 @@ namespace
     }
   };
 
-  class MaterializeNamespace : public Roo::Namespace
+  class ProjectionNamespace : public Roo::Namespace
   {
    public:
-    MaterializeNamespace()
-      : Roo::Namespace("pixils.tilemap.materialize")
+    ProjectionNamespace()
+      : Roo::Namespace("pixils.tilemap.projection")
     {
       values.emplace("render-map", Function::RenderMap::make());
       values.emplace("render-rect", Function::RenderRect::make());
@@ -167,7 +167,7 @@ namespace Pixils::Tilemap
   {
     std::vector<std::unique_ptr<Roo::Namespace>> namespaces;
     namespaces.emplace_back(std::make_unique<RenderImplNamespace>());
-    namespaces.emplace_back(std::make_unique<MaterializeNamespace>());
+    namespaces.emplace_back(std::make_unique<ProjectionNamespace>());
     namespaces.emplace_back(std::make_unique<OpsImplNamespace>());
     return namespaces;
   }

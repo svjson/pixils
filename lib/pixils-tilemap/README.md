@@ -188,25 +188,25 @@ image resources used by the supplied tilesets:
   :tilesets tilesets})
 ```
 
-`pixils.tilemap.materialize` converts terrain layers and terrain-stamp rules
-into plain renderable tile-ref layers:
+`pixils.tilemap.projection` derives a renderer-facing tilemap projection from
+terrain layers and terrain-stamp rules:
 
-```clojure
-(ns game.materialized
-  (:require [pixils.tilemap.materialize :as materialize]))
+```roo
+(ns game.projection
+  (:require [pixils.tilemap.projection :as projection]))
 
-(materialize/render-map tilemap
-                        {:terrain-sets terrain-sets
-                         :rulesets rulesets})
+(projection/render-map tilemap
+                       {:terrain-sets terrain-sets
+                        :rulesets rulesets})
 ```
 
-Materialization can also apply stable weighted tile substitutions after terrain
+Projection can also apply stable weighted tile substitutions after terrain
 preview tiles and terrain-stamp output have been resolved. Rules target a tile
 inside a tileset; choices are selected by a deterministic hash of `:seed`, `x`,
-and `y`, so full-map and rect materialization agree:
+and `y`, so full-map and rect projections agree:
 
-```clojure
-(materialize/render-map
+```roo
+(projection/render-map
  {:width 5
   :height 1
   :tile-substitution-rules [{:tileset :world
