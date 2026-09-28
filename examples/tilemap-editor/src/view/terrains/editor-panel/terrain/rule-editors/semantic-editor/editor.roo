@@ -6,7 +6,7 @@
             [pixils.ui.popup-menu :as popup-menu]
             [pixils.ui.scroll-pane :as sp]
             [pixils.ui.tab-panel :as tabs]
-            [pixils.tilemap.materialize :as materialize]
+            [pixils.tilemap.projection :as projection]
             [pixils.tilemap.project.model :as data]
             [pixils.tilemap.renderer :as tilemap-renderer]
             [tilemap-editor.view.tilemap.renderer :as tr]
@@ -136,7 +136,7 @@
         terrain-set-id (model/selected-terrain-set-id state)
         mask-ref (terrain-standard-preview-mask-ref state mask-ref)]
     (when (and center-terrain opposing-terrain terrain-set-id mask-ref)
-      (materialize/transition-tile-definition {:tilemap {:tile-size data/tile-size
+      (projection/transition-tile-definition {:tilemap {:tile-size data/tile-size
                                                          :tilesets (:tilesets state)
                                                          :terrain-sets (:terrain-sets state)
                                                          :mask-sets (:mask-sets state)}
