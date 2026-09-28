@@ -29,8 +29,7 @@ namespace Pixils::Tilemap
    *   accepts `true` for the native default grid color, `false` or `nil` to
    *   omit the grid, or a Pixils color value for a custom grid color.
    * @return `true` after native rendering, including an empty effective layer
-   *   sequence. Returns `false` before drawing if a visible layer is not a
-   *   supported shape requires the Roo renderer.
+   *   sequence. Unsupported layers and tile references are ignored.
    */
   bool render_layers(Roo::Context& roo_context,
                      Pixils::RenderContext& context,

@@ -153,6 +153,94 @@
           {}
           [{:x 2 :y 2}]))))
 
+(deftest render-layers!/treats-missing-data-kind-as-tile-ref
+  (is (= [{:r 45 :g 137 :b 239 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :world
+                       :tiles [{:id :floor
+                                :type :color
+                                :color {:r 45 :g 137 :b 239 :a 255}}]}]
+           :layers [{:tileset :world
+                     :tiles [[:floor]]}]}
+          {}
+          [{:x 2 :y 2}]))))
+
+(deftest render-layers!/skips-unsupported-layers
+  (is (= [{:r 45 :g 137 :b 239 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :world
+                       :tiles [{:id :floor
+                                :type :color
+                                :color {:r 45 :g 137 :b 239 :a 255}}]}]
+           :layers [{:data-kind :unsupported
+                     :tiles [[:floor]]}
+                    {:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:floor]]}]}
+          {}
+          [{:x 2 :y 2}]))))
+
+(deftest render-layers!/skips-unsupported-tile-refs
+  (is (= [{:r 45 :g 137 :b 239 :a 255}]
+         (rendered-colors
+          {:width 2
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :world
+                       :tiles [{:id :floor
+                                :type :color
+                                :color {:r 45 :g 137 :b 239 :a 255}}]}]
+           :layers [{:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:floor "unsupported"]]}]}
+          {}
+          [{:x 2 :y 2}]))))
+
+(deftest render-layers!/skips-unsupported-tile-stack-refs
+  (is (= [{:r 156 :g 39 :b 176 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size 4
+           :tilesets [{:id :world
+                       :tiles [{:id :floor
+                                :type :color
+                                :color {:r 45 :g 137 :b 239 :a 255}}
+                               {:id :portal
+                                :type :color
+                                :color {:r 156 :g 39 :b 176 :a 255}}]}]
+           :layers [{:kind :tile-stack
+                     :data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[[:floor "unsupported" :portal]]]}]}
+          {}
+          [{:x 2 :y 2}]))))
+
+(deftest render-layers!/skips-unsupported-layers-during-fractional-rendering
+  (is (= [{:r 45 :g 137 :b 239 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size 2
+           :tilesets [{:id :world
+                       :tiles [{:id :floor
+                                :type :color
+                                :color {:r 45 :g 137 :b 239 :a 255}}]}]
+           :layers [{:data-kind :unsupported
+                     :tiles [[:floor]]}
+                    {:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:floor]]}]}
+          {:target-rect {:x 0 :y 0 :w 3 :h 3}
+           :zoom 1.5}
+          [{:x 1 :y 1}]))))
+
 (deftest render-layers!/uses-host-point-offsets
   (is (= [{:r 156 :g 39 :b 176 :a 255}]
          (rendered-colors

@@ -346,62 +346,10 @@ namespace Pixils::Tilemap
     return supported_tile_ref(nil_value(tile) ? prop(tile_ref, "tile-ref") : tile);
   }
 
-  bool supported_tile_ref_layer(const Roo::sptr_val& layer)
+  bool supported_terrain_ref(const Roo::sptr_val& terrain_ref)
   {
-    if (!keyword_named(prop(layer, "data-kind"), "tile-ref")) return false;
-    auto tiles = prop(layer, "tiles");
-    if (!seq_value(tiles)) return true;
-    for (const auto& row : Roo::get_children(*tiles))
-    {
-      if (!seq_value(row)) continue;
-      for (const auto& tile_ref : Roo::get_children(*row))
-      {
-        if (!supported_tile_ref(tile_ref)) return false;
-      }
-    }
-    return true;
-  }
-
-  bool supported_terrain_layer(const Roo::sptr_val& layer)
-  {
-    if (!keyword_named(prop(layer, "data-kind"), "terrain")) return false;
-    auto tiles = prop(layer, "tiles");
-    if (!seq_value(tiles)) return true;
-    for (const auto& row : Roo::get_children(*tiles))
-    {
-      if (!seq_value(row)) continue;
-      for (const auto& terrain_ref : Roo::get_children(*row))
-      {
-        if (!nil_value(terrain_ref) && terrain_ref->type != Roo::Value::Type::KEYWORD &&
-            terrain_ref->type != Roo::Value::Type::NUMBER)
-        {
-          return false;
-        }
-      }
-    }
-    return true;
-  }
-
-  bool supported_tile_stack_layer(const Roo::sptr_val& layer)
-  {
-    if (!keyword_named(prop(layer, "kind"), "tile-stack")) return false;
-    auto tiles = prop(layer, "tiles");
-    if (!seq_value(tiles)) return true;
-    for (const auto& row : Roo::get_children(*tiles))
-    {
-      if (!seq_value(row)) continue;
-      for (const auto& cell : Roo::get_children(*row))
-      {
-        if (nil_value(cell)) continue;
-        if (seq_value(cell))
-        {
-          for (const auto& tile_ref : Roo::get_children(*cell))
-            if (!supported_tile_ref(tile_ref)) return false;
-        }
-        else if (!supported_tile_ref(cell)) return false;
-      }
-    }
-    return true;
+    return nil_value(terrain_ref) || terrain_ref->type == Roo::Value::Type::KEYWORD ||
+           terrain_ref->type == Roo::Value::Type::NUMBER;
   }
 
   struct TileLookup
@@ -600,6 +548,15 @@ namespace Pixils::Tilemap
     return out;
   }
 
+  bool supported_ref_for_layer(const Roo::sptr_val& layer, const Roo::sptr_val& stack_ref)
+  {
+    auto effective_layer = stack_ref_layer(layer, stack_ref);
+    auto tile_ref = tile_ref_value(stack_ref);
+    return keyword_named(prop(effective_layer, "data-kind"), "terrain")
+             ? supported_terrain_ref(tile_ref)
+             : supported_tile_ref(stack_ref);
+  }
+
   Roo::sptr_val tile_for_ref(TileLookup& lookup,
                              const Roo::sptr_val& layer,
                              const Roo::sptr_val& tile_ref)
@@ -647,11 +604,13 @@ namespace Pixils::Tilemap
                                   : std::vector<Roo::sptr_val>{cell};
       for (const auto& tile_ref : refs)
       {
+        if (!supported_ref_for_layer(layer, tile_ref)) continue;
         auto resolved = resolve_tile_ref(lookup, layer, tile_ref);
         if (!nil_value(resolved.tile)) tiles.push_back(resolved);
       }
       return tiles;
     }
+    if (!supported_ref_for_layer(layer, cell)) return {};
     auto resolved = resolve_tile_ref(lookup, layer, cell);
     return nil_value(resolved.tile) ? std::vector<ResolvedTileRef>{}
                                     : std::vector<ResolvedTileRef>{resolved};
@@ -659,26 +618,17 @@ namespace Pixils::Tilemap
 
   bool supported_layer(const Roo::sptr_val& layer)
   {
-    return layer && layer->type == Roo::Value::Type::MAP &&
-            (keyword_named(prop(layer, "kind"), "prepared-tile-stack") ||
-            supported_tile_ref_layer(layer) || supported_terrain_layer(layer) ||
-            supported_tile_stack_layer(layer));
-  }
+    if (!layer || layer->type != Roo::Value::Type::MAP) return false;
 
-  bool can_render(const Roo::sptr_val& tilemap, const Roo::sptr_val& opts)
-  {
-    auto layers = layers_value(tilemap, opts);
-    if (nil_value(layers)) return true;
-    if (!seq_value(layers)) return false;
-
-    auto hidden = prop(opts, "hidden-layers");
-    int index = 0;
-    for (const auto& layer : Roo::get_children(*layers))
+    auto kind = prop(layer, "kind");
+    if (keyword_named(kind, "prepared-tile-stack"))
     {
-      if (!int_vector_contains(hidden, index) && !supported_layer(layer)) return false;
-      index++;
+      return true;
     }
-    return true;
+
+    auto data_kind = prop(layer, "data-kind");
+    return nil_value(data_kind) || keyword_named(data_kind, "tile-ref") ||
+           keyword_named(data_kind, "terrain");
   }
 
   Roo::sptr_val layer_cell(const Roo::sptr_val& tiles, int x, int y)
@@ -870,6 +820,12 @@ namespace Pixils::Tilemap
     for (const auto& layer : Roo::get_children(*layers))
     {
       if (int_vector_contains(hidden, index))
+      {
+        index++;
+        continue;
+      }
+
+      if (!supported_layer(layer))
       {
         index++;
         continue;
@@ -1604,6 +1560,8 @@ namespace Pixils::Tilemap
                     TileLookup& lookup,
                     const Roo::sptr_val& layer)
   {
+    if (!supported_layer(layer)) return;
+
     auto tiles = prop(layer, "tiles");
     for (int y = input.ranges.y.start; y < input.ranges.y.end; y++)
     {
@@ -1843,7 +1801,7 @@ namespace Pixils::Tilemap
       int index = 0;
       for (const auto& layer : Roo::get_children(*layers))
       {
-        if (!int_vector_contains(hidden, index))
+        if (!int_vector_contains(hidden, index) && supported_layer(layer))
         {
           render_layer(roo_context, rc, plan.source_input, lookup, layer);
         }
@@ -1992,8 +1950,6 @@ namespace Pixils::Tilemap
                           const Roo::sptr_val& tilemap,
                           const Roo::sptr_val& opts)
   {
-    if (!can_render(tilemap, opts)) return false;
-
     RenderInput input = render_input(tilemap, opts);
     TileLookup lookup = tile_lookup(tilemap, opts);
     auto layers = layers_value(tilemap, opts);
@@ -2003,7 +1959,11 @@ namespace Pixils::Tilemap
       draw_grid_overlay_with_target_clip(roo_context, rc, opts, input);
       return true;
     }
-    if (!seq_value(layers)) return false;
+    if (!seq_value(layers))
+    {
+      draw_grid_overlay_with_target_clip(roo_context, rc, opts, input);
+      return true;
+    }
     pad_render_ranges(&input, draw_range_padding_for_layers(rc, layers, hidden, lookup, input));
 
     if (input.has_target_rect && has_fractional_scaled_tile_size(input) &&
@@ -2028,7 +1988,7 @@ namespace Pixils::Tilemap
       int index = 0;
       for (const auto& layer : Roo::get_children(*layers))
       {
-        if (!int_vector_contains(hidden, index))
+        if (!int_vector_contains(hidden, index) && supported_layer(layer))
         {
           render_layer(roo_context, rc, input, lookup, layer);
         }

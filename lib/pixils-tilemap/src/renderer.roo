@@ -871,10 +871,8 @@
   [tilemap opts]
   (let [layers (or (:layers opts) (:layers tilemap) [])
         opts (assoc opts :hidden-layers
-                         (hidden-layer-indices layers (:hidden-layers opts)))
-        native-rendered? (render-impl/render-layers! tilemap opts)]
-    (unless native-rendered?
-      (roo-render-layers! tilemap opts))))
+                         (hidden-layer-indices layers (:hidden-layers opts)))]
+    (render-impl/render-layers! tilemap opts)))
 
 (defun render-options [tileset opts]
   (assoc (or opts {}) :tilesets [tileset]))

@@ -109,15 +109,12 @@ Useful renderer options:
 - `:show-grid?` draws the grid overlay: `true` uses its default color, while a
   color value draws it in that color.
 
-`render-layers!` automatically uses the package's native renderer when the map
-is already render-ready. Callers do not opt in; unsupported render inputs fall
-back to the Roo renderer.
+`render-layers!` always uses the package's native renderer. Callers do not opt
+in; unsupported layers and tile references are ignored for that render pass.
 
-The native path handles maps whose non-hidden layers are either ordinary
-materialized tile-ref layers or prepared tile-stack layers. For a tile-ref
-layer it resolves keyword and numeric tile refs against `:tilesets` from the
-tilemap followed by `:tilesets` from the render options; an explicitly supplied
-`:prepared-tilesets` lookup takes precedence.
+For tile-ref layers, the native renderer resolves keyword and numeric tile refs
+against `:tilesets` from the tilemap followed by `:tilesets` from the render
+options; an explicitly supplied `:prepared-tilesets` lookup takes precedence.
 
 Prepared tile-stack layers use this direct-definition shape:
 
@@ -164,10 +161,10 @@ source rect or image size is used. The renderer pads visible ranges for these
 tiles so an oversized sprite can still draw when its anchor cell is just outside
 the viewport.
 
-The Roo renderer is used instead only when a non-hidden layer has a shape the
-native renderer does not yet support. The native path supports ordinary
-`:data-kind :tile-ref` and `:terrain` layers, `:tile-stack` and
-`:prepared-tile-stack` layers, grid overlays, and tile substitutions.
+The native renderer ignores non-hidden layers and tile references it does not
+yet support. It supports ordinary `:data-kind :tile-ref` and `:terrain`
+layers, `:tile-stack` and `:prepared-tile-stack` layers, grid overlays, and
+tile substitutions.
 
 Use `pixils.tilemap.render/tile!` when only a single tile needs to be drawn:
 
