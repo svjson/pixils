@@ -336,43 +336,16 @@
     :default
     (draw-missing-tile! rect)))
 
-(defun layer-cell [tiles x y]
-  (nth (or (nth (or tiles []) y) []) x))
-
 (defun tile-by-id [tiles]
   (reduce (or tiles [])
           {}
           (fn [out tile]
             (assoc out (:id tile) tile))))
 
-(defun empty-prepared-tileset []
-  {:tiles []
-   :tile-by-id {}})
-
 (defun prepared-tileset [tileset]
   (let [tiles (or (:tiles tileset) [])]
     {:tiles tiles
      :tile-by-id (tile-by-id tiles)}))
-
-(defun prepared-tilesets [tilesets]
-  (reduce (or tilesets [])
-          {}
-          (fn [out tileset]
-            (if (contains? out (:id tileset))
-              out
-              (assoc out (:id tileset) (prepared-tileset tileset))))))
-
-(defun render-tilesets [tilemap opts]
-  (concat (or (:tilesets tilemap) [])
-          (or (:tilesets opts) [])))
-
-(defun render-prepared-tilesets [opts]
-  (or (:prepared-tilesets opts)
-      (prepared-tilesets (or (:tilesets opts) []))))
-
-(defun render-prepared-tilesets-for-tilemap [tilemap opts]
-  (or (:prepared-tilesets opts)
-      (prepared-tilesets (render-tilesets tilemap opts))))
 
 (defun clamp-index [items index]
   (let [count (count items)]
@@ -435,86 +408,6 @@
       :default
       nil)))
 
-(defun prepared-terrain-ref [tilesets terrain-sets terrain-ref tile-ref]
-  (tm/layer-cell-tile tilesets
-                      terrain-sets
-                      {:data-kind :terrain
-                       :terrain-set terrain-ref}
-                      tile-ref))
-
-(defun prepared-layer [prepared-tilesets layer]
-  (assoc layer
-         :prepared-tileset (or (get prepared-tilesets (:tileset layer))
-                               (empty-prepared-tileset))))
-
-(defun substitution-tile [tile-ref substitution]
-  (if (= (type-of substitution) "map")
-    (or (:tile substitution) tile-ref)
-    (or substitution tile-ref)))
-
-(defun substitution-render-opts [substitution render-ctx]
-  (if (= (type-of substitution) "map")
-    (let [render-opts (:render-opts substitution)]
-      (if (= (type-of render-opts) "executable")
-        (apply render-opts [render-ctx])
-        (or render-opts {})))
-    {}))
-
-(defun prepared-layer-cell-tile [tilesets terrain-sets layer tile-ref tile-substitutions]
-  (let [tile-ref (substitution-tile tile-ref
-                                    (get (or tile-substitutions {}) tile-ref))]
-    (if (= (:data-kind layer) :terrain)
-      (prepared-terrain-ref tilesets terrain-sets (:terrain-set layer) tile-ref)
-      (prepared-tile-ref (:prepared-tileset layer) tile-ref))))
-
-(defun tile-stack-layer? [layer]
-  (= :tile-stack (:kind layer)))
-
-(defun prepared-tile-stack-layer? [layer]
-  (= :prepared-tile-stack (:kind layer)))
-
-(defun tile-stack-refs [cell]
-  (cond
-    (tm/absent-tile-ref? cell)
-    []
-
-    (= "vector" (type-of cell))
-    cell
-
-    (= "list" (type-of cell))
-    cell
-
-    :default
-    [cell]))
-
-(defun prepared-tile-stack-tiles [cell]
-  (cond
-    (tm/absent-tile-ref? cell)
-    []
-
-    (or (= "vector" (type-of cell))
-        (= "list" (type-of cell)))
-    cell
-
-    :default
-    []))
-
-(defun stack-ref-layer [prepared-tilesets layer tile-ref]
-  (if (= "map" (type-of tile-ref))
-    (let [layer (merge layer
-                       (select-keys tile-ref [:tileset :data-kind :terrain-set]))]
-      (assoc layer
-             :prepared-tileset
-             (or (get prepared-tilesets (:tileset layer))
-                 (empty-prepared-tileset))))
-    layer))
-
-(defun stack-ref-tile [tile-ref]
-  (if (= "map" (type-of tile-ref))
-    (or (:tile tile-ref)
-        (:tile-ref tile-ref))
-    tile-ref))
-
 (defun map-render-rect [tilemap zoom]
   (let [size (tm/scaled-tile-size tilemap zoom)]
     {:x 0
@@ -546,95 +439,6 @@
       {:start start
        :end (max start end)})))
 
-(def empty-draw-range-padding
-  {:left 0
-   :right 0
-   :top 0
-   :bottom 0})
-
-(defun max-draw-range-padding [a b]
-  {:left (max (:left a) (:left b))
-   :right (max (:right a) (:right b))
-   :top (max (:top a) (:top b))
-   :bottom (max (:bottom a) (:bottom b))})
-
-(defun draw-range-padding-for-tile [tile tile-size]
-  (if (and (explicit-draw-geometry? tile)
-           (or (= (:type tile) :sprite)
-               (= (:type tile) :image)))
-    (let [dim (if (:draw-size tile)
-                (:draw-size tile)
-                (if (= (:type tile) :sprite)
-                  (sprite-tile-dim tile)
-                  (img/size (:image tile))))]
-      (if (valid-dim? dim)
-        (let [offset (tile-draw-offset tile)
-              size (tile-draw-size tile dim)
-              x (or (:x offset) 0)
-              y (or (:y offset) 0)
-              spill-left (max 0 (- 0 x))
-              spill-top (max 0 (- 0 y))
-              spill-right (max 0 (- (+ x (:w size)) (:w tile-size)))
-              spill-bottom (max 0 (- (+ y (:h size)) (:h tile-size)))]
-          {:left (ceil-positive-div spill-left (:w tile-size))
-           :right (ceil-positive-div spill-right (:w tile-size))
-           :top (ceil-positive-div spill-top (:h tile-size))
-           :bottom (ceil-positive-div spill-bottom (:h tile-size))})
-        empty-draw-range-padding))
-    empty-draw-range-padding))
-
-(defun draw-range-padding-for-tilesets [tilesets tile-size]
-  (reduce (or tilesets [])
-          empty-draw-range-padding
-          (fn [padding tileset]
-            (reduce (or (:tiles tileset) [])
-                    padding
-                    (fn [padding tile]
-                      (max-draw-range-padding
-                       padding
-                       (draw-range-padding-for-tile tile tile-size)))))))
-
-(defun draw-range-padding-for-prepared-layer [layer tile-size]
-  (if (prepared-tile-stack-layer? layer)
-    (reduce (or (:tiles layer) [])
-            empty-draw-range-padding
-            (fn [padding row]
-              (reduce (or row [])
-                      padding
-                      (fn [padding cell]
-                        (reduce (prepared-tile-stack-tiles cell)
-                                padding
-                                (fn [padding tile]
-                                  (max-draw-range-padding
-                                   padding
-                                   (draw-range-padding-for-tile tile tile-size))))))))
-    empty-draw-range-padding))
-
-(defun draw-range-padding [tilesets layers tilemap]
-  (let [tile-size (tm/tile-size tilemap)]
-    (max-draw-range-padding
-     (draw-range-padding-for-tilesets tilesets tile-size)
-     (reduce (or layers [])
-             empty-draw-range-padding
-             (fn [padding layer]
-               (max-draw-range-padding
-                padding
-                (draw-range-padding-for-prepared-layer layer tile-size)))))))
-
-(defun pad-axis-range [range before after max-count]
-  {:start (max 0 (- (:start range) before))
-   :end (min max-count (+ (:end range) after))})
-
-(defun pad-render-ranges [ranges padding tilemap]
-  {:x (pad-axis-range (:x ranges)
-                      (:left padding)
-                      (:right padding)
-                      (tm/map-width tilemap))
-   :y (pad-axis-range (:y ranges)
-                      (:top padding)
-                      (:bottom padding)
-                      (tm/map-height tilemap))})
-
 (defun render-ranges [tilemap offset zoom target-rect]
   (let [offset (or offset tm/default-offset)
         rect (or target-rect (map-render-rect tilemap zoom))
@@ -664,94 +468,6 @@
 (defun grid-line-span [range max-count tile-size offset]
   {:start (grid-line-position (:start range) max-count tile-size offset)
    :end (grid-line-position (:end range) max-count tile-size offset)})
-
-(defun render-tile-ref! [tilemap tilesets prepared-tilesets terrain-sets layer offset zoom tile-substitutions x y tile-ref]
-  (let [stack-layer (stack-ref-layer prepared-tilesets layer tile-ref)
-        stack-tile-ref (stack-ref-tile tile-ref)
-        substitution (get (or tile-substitutions {}) stack-tile-ref)
-        tile (prepared-layer-cell-tile tilesets
-                                       terrain-sets
-                                       stack-layer
-                                       stack-tile-ref
-                                       tile-substitutions)
-        rect (tm/tile-rect tilemap x y offset zoom)]
-    (when tile
-      (draw-tile! tile
-                  rect
-                  (substitution-render-opts substitution
-                                            {:rect rect
-                                             :x x
-                                             :y y
-                                             :tile-ref stack-tile-ref
-                                             :stack-ref tile-ref
-                                             :tile tile
-                                             :layer stack-layer
-                                             :offset offset
-                                             :zoom zoom})
-                  zoom))))
-
-(defun render-prepared-tile-stack-cell! [tilemap offset zoom x y cell]
-  (when (not (tm/absent-tile-ref? cell))
-    (let [rect (tm/tile-rect tilemap x y offset zoom)]
-      (for [tile (prepared-tile-stack-tiles cell)]
-        (draw-tile! tile rect nil zoom)))))
-
-(defun render-layer-cell! [tilemap tilesets prepared-tilesets terrain-sets layer offset zoom tile-substitutions x y cell]
-  (cond
-    (prepared-tile-stack-layer? layer)
-    (render-prepared-tile-stack-cell! tilemap offset zoom x y cell)
-
-    (tile-stack-layer? layer)
-    (for [tile-ref (tile-stack-refs cell)]
-      (render-tile-ref! tilemap
-                        tilesets
-                        prepared-tilesets
-                        terrain-sets
-                        layer
-                        offset
-                        zoom
-                        tile-substitutions
-                        x
-                        y
-                        tile-ref))
-
-    :default
-    (when (not (tm/absent-tile-ref? cell))
-      (render-tile-ref! tilemap
-                        tilesets
-                        prepared-tilesets
-                        terrain-sets
-                        layer
-                        offset
-                        zoom
-                        tile-substitutions
-                        x
-                        y
-                        cell))))
-
-(defun render-layer! [tilemap tilesets prepared-tilesets terrain-sets layer offset zoom tile-substitutions ranges]
-  (let [layer (prepared-layer prepared-tilesets layer)
-        tiles (:tiles layer)
-        x-range (:x ranges)
-        y-range (:y ranges)
-        x-start (:start x-range)
-        y-start (:start y-range)]
-    (dotimes [dy (- (:end y-range) y-start)]
-      (let [y (+ y-start dy)]
-        (dotimes [dx (- (:end x-range) x-start)]
-          (let [x (+ x-start dx)
-                cell (layer-cell tiles x y)]
-            (render-layer-cell! tilemap
-                                tilesets
-                                prepared-tilesets
-                                terrain-sets
-                                layer
-                                offset
-                                zoom
-                                tile-substitutions
-                                x
-                                y
-                                cell)))))))
 
 (defun render-grid-overlay! [tilemap offset zoom ranges]
   (let [x-range (:x ranges)
@@ -790,53 +506,6 @@
           (r/line! {:x (:start x-span) :y y}
                    {:x (:end x-span) :y y}
                    tm/default-grid-color))))))
-
-(defun render-visible-layers! [tilemap tilesets tileset-lookup terrain-sets layers hidden-layers offset zoom tile-substitutions show-grid? ranges]
-  (for-indexed [index layer layers]
-    (when (not (contains? hidden-layers index))
-      (render-layer! tilemap tilesets tileset-lookup terrain-sets layer offset zoom tile-substitutions ranges)))
-  (when show-grid?
-    (render-grid-overlay! tilemap offset zoom ranges)))
-
-(defun roo-render-layers! [tilemap opts]
-  (let [tilesets (render-tilesets tilemap opts)
-        tileset-lookup (render-prepared-tilesets-for-tilemap tilemap opts)
-        terrain-sets (or (:terrain-sets opts) [])
-        layers (or (:layers opts) (:layers tilemap) [])
-        hidden-layers (or (:hidden-layers opts) [])
-        tile-substitutions (or (:tile-substitutions opts) {})
-        offset (or (:offset opts) tm/default-offset)
-        zoom (or (:zoom opts) tm/default-zoom)
-        target-rect (:target-rect opts)
-        render-offset (target-render-offset offset target-rect)
-        ranges (pad-render-ranges
-                (render-ranges tilemap offset zoom target-rect)
-                (draw-range-padding tilesets layers tilemap)
-                tilemap)]
-    (if target-rect
-      (r/with-clip-rect target-rect
-                        (render-visible-layers! tilemap
-                                                tilesets
-                                                tileset-lookup
-                                                terrain-sets
-                                                layers
-                                                hidden-layers
-                                                render-offset
-                                                zoom
-                                                tile-substitutions
-                                                (:show-grid? opts)
-                                                ranges))
-      (render-visible-layers! tilemap
-                              tilesets
-                              tileset-lookup
-                              terrain-sets
-                              layers
-                              hidden-layers
-                              render-offset
-                              zoom
-                              tile-substitutions
-                              (:show-grid? opts)
-                              ranges))))
 
 (defun hidden-layer-indices
   "Resolves hidden layer IDs and zero-based indices against rendered layers.

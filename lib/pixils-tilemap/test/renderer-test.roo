@@ -3,15 +3,6 @@
             [pixils.tilemap.render :as render]
             [pixils.tilemap.renderer :as renderer]))
 
-(deftest fit-scale-uses-smallest-axis-ratio
-  (is (= 2
-         (renderer/fit-scale 16
-                             8
-                             {:x 0
-                              :y 0
-                              :w 40
-                              :h 16}))))
-
 (deftest tile-draw-target-applies_scaled_draw_offset_and_size
   (is (= {:x 10
           :y -12
@@ -22,18 +13,6 @@
                                     {:x 10 :y 20 :w 32 :h 32}
                                     {:w 16 :h 32}
                                     2))))
-
-(deftest draw-range-padding-includes_explicit_sprite_bounds
-  (is (= {:left 0
-          :right 0
-          :top 1
-          :bottom 0}
-         (renderer/draw-range-padding-for-tile
-          {:type :sprite
-           :image :tiles/wall
-           :source {:x 0 :y 0 :w 16 :h 32}
-           :draw-offset {:x 0 :y -16}}
-          {:w 16 :h 16}))))
 
 (deftest valid-dim-requires-positive-dimensions
   (is (= true (renderer/valid-dim? {:w 1 :h 1})))
@@ -142,59 +121,6 @@
                             :hidden-layers [:override]
                             :tile-substitutions {:force-roo-fallback true}}))
 
-(deftest prepared-tilesets-resolve-keyword-tile-refs
-  (let [tile {:id :dirt :type :sprite}
-        prepared (renderer/prepared-tilesets [{:id :br
-                                               :tiles [tile]}])
-        resolved (renderer/prepared-tile-ref (get prepared :br) :dirt)]
-    (is (= tile resolved))))
-
-(deftest prepared-tilesets-preserve-first-duplicate-id
-  (let [first-tile {:id :dirt :type :sprite}
-        second-tile {:id :dirt :type :color}
-        prepared (renderer/prepared-tilesets [{:id :br
-                                               :tiles [first-tile]}
-                                              {:id :br
-                                               :tiles [second-tile]}])
-        resolved (renderer/prepared-tile-ref (get prepared :br) :dirt)]
-    (is (= first-tile resolved))))
-
-(deftest render-prepared-tilesets-uses-supplied-lookup
-  (let [prepared {:br {:tiles []
-                       :tile-by-id {:dirt {:id :prepared-dirt}}}}]
-    (is (= prepared
-           (renderer/render-prepared-tilesets
-            {:tilesets [{:id :br
-                         :tiles [{:id :source-dirt}]}]
-             :prepared-tilesets prepared})))))
-
-(deftest render-prepared-tilesets-falls-back-to-tilesets
-  (let [tile {:id :dirt}
-        prepared (renderer/render-prepared-tilesets
-                  {:tilesets [{:id :br
-                               :tiles [tile]}]})]
-    (is (= tile
-           (renderer/prepared-tile-ref (get prepared :br)
-                                       :dirt)))))
-
-(deftest render-prepared-tilesets-for-tilemap-includes_generated_transition_tilesets
-  (let [transition-tile {:id :transition-grass-water
-                         :type :transition-mask}
-        prepared (renderer/render-prepared-tilesets-for-tilemap
-                  {:tilesets [{:id :pixils-transition-tiles
-                               :tiles [transition-tile]}]}
-                  {:tilesets [{:id :world
-                               :tiles [{:id :grass-fill}]}]})
-        layer (renderer/stack-ref-layer
-               prepared
-               {:tileset :world
-                :data-kind :tile-ref}
-               {:tileset :pixils-transition-tiles
-                :tile :transition-grass-water})]
-    (is (= transition-tile
-           (renderer/prepared-tile-ref (:prepared-tileset layer)
-                                       :transition-grass-water)))))
-
 (deftest prepared-tile-ref-clamps-numeric-tile-refs
   (let [first-tile {:id :dirt}
         second-tile {:id :wall}
@@ -278,115 +204,6 @@
                           :missing
                           {:pos {:x 0
                                  :y 0}}))))
-
-(deftest prepared-layer-cell-tile-applies-tile_substitutions
-  (let [player {:id :player-default}
-        walking {:id :player-walk-1}
-        tileset {:id :br
-                 :tiles [player walking]}
-        prepared-tilesets (renderer/prepared-tilesets [tileset])
-        layer (renderer/prepared-layer prepared-tilesets
-                                       {:tileset :br
-                                        :data-kind :tile-ref})
-        result (renderer/prepared-layer-cell-tile [tileset]
-                                                  []
-                                                  layer
-                                                  :player-default
-                                                  {:player-default :player-walk-1})]
-    (is (= walking result))))
-
-(deftest prepared-layer-cell-tile-accepts_substitution_maps
-  (let [player {:id :player-default}
-        walking {:id :player-walk-1}
-        tileset {:id :br
-                 :tiles [player walking]}
-        prepared-tilesets (renderer/prepared-tilesets [tileset])
-        layer (renderer/prepared-layer prepared-tilesets
-                                       {:tileset :br
-                                        :data-kind :tile-ref})
-        substitution {:tile :player-walk-1
-                      :render-opts {:flip-x? true}}]
-    (is (= walking
-           (renderer/prepared-layer-cell-tile [tileset]
-                                              []
-                                              layer
-                                              :player-default
-                                              {:player-default substitution})))
-    (is (= {:flip-x? true}
-           (renderer/substitution-render-opts substitution {})))))
-
-(deftest tile-stack-layer-checks_layer_kind
-  (is (= true
-         (renderer/tile-stack-layer? {:kind :tile-stack})))
-  (is (= false
-         (renderer/tile-stack-layer? {:kind :tile}))))
-
-(deftest prepared-tile-stack-layer-checks_layer_kind
-  (is (= true
-         (renderer/prepared-tile-stack-layer? {:kind :prepared-tile-stack})))
-  (is (= false
-         (renderer/prepared-tile-stack-layer? {:kind :tile-stack}))))
-
-(deftest tile-stack-refs-treats_nil_and_empty_vector_as_empty
-  (is (= []
-         (renderer/tile-stack-refs nil)))
-  (is (= []
-         (renderer/tile-stack-refs []))))
-
-(deftest tile-stack-refs_accepts_multiple_tile_refs
-  (is (= [:floor :item :actor]
-         (renderer/tile-stack-refs [:floor :item :actor]))))
-
-(deftest tile-stack-refs_wraps_single_tile_ref
-  (is (= [:floor]
-         (renderer/tile-stack-refs :floor))))
-
-(deftest prepared-tile-stack-tiles-treats_nil_as_empty
-  (is (= []
-         (renderer/prepared-tile-stack-tiles nil))))
-
-(deftest prepared-tile-stack-tiles-treats_non_sequences_as_empty
-  (is (= []
-         (renderer/prepared-tile-stack-tiles :missing-tile))))
-
-(deftest prepared-tile-stack-tiles-uses_stack_as_is
-  (let [tile {:id :floor
-              :type :sprite}]
-    (is (= [tile]
-           (renderer/prepared-tile-stack-tiles [tile])))))
-
-(deftest stack-ref-layer-uses_per_ref_tileset
-  (let [barrel {:id :barrel}
-        prepared (renderer/prepared-tilesets [{:id :objects
-                                               :tiles [barrel]}])
-        layer (renderer/stack-ref-layer prepared
-                                        {:tileset :base
-                                         :data-kind :tile-ref}
-                                        {:tileset :objects
-                                         :tile :barrel})]
-    (is (= :objects (:tileset layer)))
-    (is (= barrel
-           (renderer/prepared-tile-ref (:prepared-tileset layer)
-                                       :barrel)))))
-
-(deftest stack-ref-tile-uses_per_ref_tile
-  (is (= :barrel
-         (renderer/stack-ref-tile {:tileset :objects
-                                   :tile :barrel})))
-  (is (= :floor
-         (renderer/stack-ref-tile :floor))))
-
-(deftest substitution-render-opts-accepts-executable-render-opts
-  (let [substitution {:render-opts (fn [ctx]
-                                     {:target (:rect ctx)
-                                      :clip-rect (:rect ctx)
-                                      :repeat-y? true})}
-        rect {:x 4 :y 8 :w 16 :h 16}]
-    (is (= {:target rect
-            :clip-rect rect
-            :repeat-y? true}
-           (renderer/substitution-render-opts substitution
-                                             {:rect rect})))))
 
 (deftest map-render-rect-uses_scaled_map_size
   (is (= {:x 0
