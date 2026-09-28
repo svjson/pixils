@@ -1,0 +1,36 @@
+(ns pixils.tilemap.tileset-test
+  (:require proof.core
+            [pixils.tilemap.tileset :as tileset]))
+
+
+
+;; pixils.tilemap.tileset/make-index
+
+(deftest make-index/keeps-ordered-tiles-and-indexes-tile-ids
+  (is (= {:world {:tiles [{:id :floor}
+                           {:id :wall}]
+                  :tile-by-id {:floor {:id :floor}
+                               :wall {:id :wall}}}}
+         (tileset/make-index [{:id :world
+                               :tiles [{:id :floor}
+                                       {:id :wall}]}]))))
+
+(deftest make-index/keeps-the-first-tileset-for-duplicate-ids
+  (is (= {:world {:tiles [{:id :floor}]
+                  :tile-by-id {:floor {:id :floor}}}}
+         (tileset/make-index [{:id :world
+                               :tiles [{:id :floor}]}
+                              {:id :world
+                               :tiles [{:id :wall}]}]))))
+
+(deftest make-index/uses-the-last-tile-for-duplicate-tile-ids
+  (is (= {:world {:tiles [{:id :floor :type :color}
+                           {:id :floor :type :sprite}]
+                  :tile-by-id {:floor {:id :floor :type :sprite}}}}
+         (tileset/make-index [{:id :world
+                               :tiles [{:id :floor :type :color}
+                                       {:id :floor :type :sprite}]}]))))
+
+(deftest make-index/handles-empty-input
+  (is (= {}
+         (tileset/make-index nil))))

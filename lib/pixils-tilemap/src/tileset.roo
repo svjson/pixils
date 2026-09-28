@@ -1,0 +1,30 @@
+(ns pixils.tilemap.tileset)
+
+(defun make-index
+  "Creates tileset lookup indexes from an ordered tileset sequence.
+
+   The first tileset for a duplicate ID wins. Within a tileset, the last tile
+   for a duplicate tile ID wins. Each index entry retains `:tiles` in its
+   supplied order for numeric tile references and adds `:tile-by-id` for named
+   references.
+
+   Args:
+   - `tilesets`: Ordered tileset maps, each with an `:id` and `:tiles`
+     sequence.
+
+   Returns:
+   A map from tileset ID to maps containing `:tiles` and `:tile-by-id`."
+  [tilesets]
+  (reduce tilesets
+          {}
+          (fn [index tileset]
+            (if (contains-key? index (:id tileset))
+              index
+              (let [tiles (:tiles tileset)]
+                (assoc index
+                       (:id tileset)
+                       {:tiles tiles
+                        :tile-by-id (reduce tiles
+                                            {}
+                                            (fn [tile-index tile]
+                                              (assoc tile-index (:id tile) tile)))}))))))
