@@ -8,7 +8,7 @@
                      :path "native"
                      :namespaces [pixils.tilemap.render-impl
                                   pixils.tilemap.projection
-                                  pixils.tilemap.ops-impl]}]
+                                  pixils.tilemap.query]}]
  :namespace-roots {pixils.tilemap ["src"]}
  :dev {:dependencies {proof "0.1.0"
                       pixils-test "0.1.0"}

@@ -1,589 +1,31 @@
 (ns pixils.tilemap.projection-test
   (:require proof.core
+            [proof.scenario :as s]
             [pixils.tilemap.projection :as projection]))
 
-(deftest render-map-keeps-tile-ref-layers-render-ready
-  (let [render-map (projection/render-map
-                    {:width 2
-                     :height 1
-                     :tile-size 16
-                     :layers [{:id :base
-                               :tileset :game
-                               :tiles [[:dirt :grass]]}]})]
-    (is (= 2 (:width render-map)))
-    (is (= [{:id :base
-             :tileset :game
-             :tiles [[:dirt :grass]]
-             :data-kind :tile-ref}]
-           (:layers render-map)))))
 
-(deftest render-map-converts-terrain-layers-to-preview-tiles
-  (let [render-map (projection/render-map
-                    {:width 2
-                     :height 1
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :grass
-                                                 :tile :grass-tile}
-                                                {:id :water
-                                                 :tile :water-tile}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[:grass :water]]}]})]
-    (is (= 1 (count (:layers render-map))))
-    (is (= :tile-ref (-> render-map :layers (nth 0) :data-kind)))
-    (is (= :world (-> render-map :layers (nth 0) :tileset)))
-    (is (= :base (-> render-map :layers (nth 0) :render-source-layer-id)))
-    (is (= [[:grass-tile :water-tile]]
-           (-> render-map :layers (nth 0) :tiles)))))
+
+;;; Test tilemap
 
-(deftest render-map-preserves-empty-terrain-cells
-  (let [render-map (projection/render-map
-                    {:width 2
-                     :height 1
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :grass
-                                                 :tile :grass-tile}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[nil :grass]]}]})]
-    (is (= [[nil :grass-tile]]
-           (-> render-map :layers (nth 0) :tiles)))))
-
-(deftest render-map-splits-terrain-layer-by-preview-tileset
-  (let [render-map (projection/render-map
-                    {:width 2
-                     :height 1
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :grass
-                                                 :tile :grass-tile}
-                                                {:id :water
-                                                 :tileset :effects
-                                                 :tile :water-tile}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[:grass :water]]}]})]
-    (is (= [:base/world :base/effects]
-           (map (:layers render-map) :id)))
-    (is (= [[:grass-tile nil]]
-           (-> render-map :layers (nth 0) :tiles)))
-    (is (= [[nil :water-tile]]
-           (-> render-map :layers (nth 1) :tiles)))))
-
-(deftest render-rect-crops-tile-ref-layers
-  (let [render-map (projection/render-rect
-                    {:width 4
-                     :height 3
-                     :tile-size 16
-                     :layers [{:id :base
-                               :tileset :game
-                               :tiles [[:a :b :c :d]
-                                       [:e :f :g :h]
-                                       [:i :j :k :l]]}]}
-                    {:x 1 :y 1 :w 2 :h 2})]
-    (is (= 2 (:width render-map)))
-    (is (= 2 (:height render-map)))
-    (is (= {:x 1 :y 1} (:origin render-map)))
-    (is (= {:x 1 :y 1 :w 2 :h 2} (:source-rect render-map)))
-    (is (= [[:f :g]
-            [:j :k]]
-           (-> render-map :layers (nth 0) :tiles)))))
-
-(deftest render-rect-converts-only-cropped-terrain-cells
-  (let [render-map (projection/render-rect
-                    {:width 4
-                     :height 3
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :grass
-                                                 :tile :grass-tile}
-                                                {:id :water
-                                                 :tile :water-tile}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[:grass :grass :grass :grass]
-                                       [:grass :water nil :grass]
-                                       [:grass nil :water :grass]]}]}
-                    {:x 1 :y 1 :w 2 :h 2})]
-    (is (= 1 (count (:layers render-map))))
-    (is (= :world (-> render-map :layers (nth 0) :tileset)))
-    (is (= :base (-> render-map :layers (nth 0) :render-source-layer-id)))
-    (is (= {:x 1 :y 1 :w 2 :h 2}
-           (-> render-map :layers (nth 0) :render-source-rect)))
-    (is (= [[:water-tile nil]
-            [nil :water-tile]]
-           (-> render-map :layers (nth 0) :tiles)))))
-
-(deftest render-rect-splits-by-preview-tileset-inside-rect
-  (let [render-map (projection/render-rect
-                    {:width 4
-                     :height 2
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :grass
-                                                 :tile :grass-tile}
-                                                {:id :water
-                                                 :tileset :effects
-                                                 :tile :water-tile}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[:grass :water :grass :grass]
-                                       [:water :grass :water :grass]]}]}
-                    {:x 0 :y 0 :w 2 :h 2})]
-    (is (= [:base/world :base/effects]
-           (map (:layers render-map) :id)))
-    (is (= [[:grass-tile nil]
-            [nil :grass-tile]]
-           (-> render-map :layers (nth 0) :tiles)))
-    (is (= [[nil :water-tile]
-            [:water-tile nil]]
-           (-> render-map :layers (nth 1) :tiles)))))
-
-(deftest render-rect-emits-empty-split-layers-to-clear-stale-tiles
-  (let [render-map (projection/render-rect
-                    {:width 2
-                     :height 1
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :grass
-                                                 :tile :grass-tile}
-                                                {:id :water
-                                                 :tileset :effects
-                                                 :tile :water-tile}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[nil nil]]}]}
-                    {:x 0 :y 0 :w 2 :h 1})]
-    (is (= [:base/world :base/effects]
-           (map (:layers render-map) :id)))
-    (is (= [[nil nil]]
-           (-> render-map :layers (nth 0) :tiles)))
-    (is (= [[nil nil]]
-           (-> render-map :layers (nth 1) :tiles)))))
-
-(deftest render-map-applies-terrain-stamp-rules
-  (let [render-map (projection/render-map
-                    {:width 3
-                     :height 2
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :grass
-                                                 :tile :grass-fill}
-                                                {:id :water
-                                                 :tile :water-fill}]}]
-                     :rulesets [{:id :shore-rules
-                                 :kind :terrain-stamp
-                                 :terrain-set :terrain
-                                 :source-layer :base
-                                 :rules [{:id :grass-north-water
-                                          :terrain :grass
-                                          :match {:n {:terrain :water}}
-                                          :output {:anchor {:x 1 :y 1}
-                                                   :layers [{:target-layer :visuals
-                                                             :tileset :world
-                                                             :tiles [[nil nil nil]
-                                                                     [nil :shore-n nil]
-                                                                     [nil nil nil]]}]}}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[nil :water nil]
-                                       [nil :grass nil]]}
-                              {:id :visuals
-                               :data-kind :tile-ref
-                               :tileset :world
-                               :tiles [[nil nil nil]
-                                       [nil nil nil]]}]})]
-    (is (= [:base :visuals :visuals]
-           (map (:layers render-map) :id)))
-    (is (nil? (get-in render-map [:layers 0 :tiles 1 1])))
-    (is (= :shore-n (get-in render-map [:layers 1 :tiles 1 1])))))
-
-(deftest render-map-terrain-stamp-rules-match_terrain_in_conditions
-  (let [render-map (projection/render-map
-                    {:width 5
-                     :height 2
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :grass
-                                                 :tile :grass-fill}
-                                                {:id :water
-                                                 :tile :water-fill}
-                                                {:id :sand
-                                                 :tile :sand-fill}
-                                                {:id :stone
-                                                 :tile :stone-fill}]}]
-                     :rulesets [{:id :edge-rules
-                                 :kind :terrain-stamp
-                                 :terrain-set :terrain
-                                 :source-layer :base
-                                 :rules [{:id :grass-north-soft-edge
-                                          :terrain :grass
-                                          :match {:n {:terrain-in [:water :sand]}}
-                                          :output {:anchor {:x 1 :y 1}
-                                                   :layers [{:target-layer :visuals
-                                                             :tileset :world
-                                                             :tiles [[nil nil nil]
-                                                                     [nil :soft-edge nil]
-                                                                     [nil nil nil]]}]}}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[:water :sand :stone nil nil]
-                                       [:grass :grass :grass nil nil]]}
-                              {:id :visuals
-                               :data-kind :tile-ref
-                               :tileset :world
-                               :tiles [[nil nil nil nil nil]
-                                       [nil nil nil nil nil]]}]})]
-    (is (= :soft-edge (get-in render-map [:layers 1 :tiles 1 0])))
-    (is (= :soft-edge (get-in render-map [:layers 1 :tiles 1 1])))
-    (is (nil? (get-in render-map [:layers 1 :tiles 1 2])))))
-
-(defun not-same-or-none-test-tilemap []
+(def live-base-tilemap-test-map
   {:width 3
    :height 2
-   :terrain-sets [{:id :terrain
-                   :tileset :world
-                   :terrains [{:id :grass
-                               :tile :grass-fill}
-                              {:id :water
-                               :tile :water-fill}]}]
-   :rulesets [{:id :edge-rules
-               :kind :terrain-stamp
-               :terrain-set :terrain
-               :source-layer :base
-               :rules [{:id :grass-north-not-same-or-none
-                        :terrain :grass
-                        :match {:n :not-same-or-none}
-                        :output {:anchor {:x 0 :y 0}
-                                 :layers [{:target-layer :visuals
-                                           :tileset :world
-                                           :tiles [[:edge]]}]}}]}]
    :layers [{:id :base
-             :data-kind :terrain
-             :terrain-set :terrain
-             :tiles [[:water nil :grass]
-                     [:grass :grass :grass]]}
-            {:id :visuals
+             :role :source
              :data-kind :tile-ref
-             :tileset :world
-             :tiles [[nil nil nil]
+             :tiles [[:floor :door nil]
+                     [:wall :floor :door]]}
+            {:id :objects
+             :role :source
+             :data-kind :tile-ref
+             :tiles [[nil :chest nil]
+                     [:door nil nil]]}
+            {:id :render
+             :role :render
+             :data-kind :tile-ref
+             :tiles [[:door nil nil]
                      [nil nil nil]]}]})
 
-(deftest render-map-terrain-stamp-rules-match_not_same_or_none
-  (let [render-map (projection/render-map
-                    (not-same-or-none-test-tilemap))]
-    (is (= :edge (get-in render-map [:layers 1 :tiles 1 0])))
-    (is (= :edge (get-in render-map [:layers 1 :tiles 1 1])))
-    (is (nil? (get-in render-map [:layers 1 :tiles 1 2])))))
-
-(def cart-rail-ring-rules
-  [{:id :stump-e
-    :label "Stump E - None"
-    :terrain :cart-rail
-    :match {:nw :ignore
-            :n :none
-            :ne :ignore
-            :w :same
-            :e :none
-            :sw :ignore
-            :s :none
-            :se :ignore}
-    :output {:anchor {:x 0 :y 0}
-             :layers [{:id :layer
-                       :tileset :cave-env
-                       :tiles [[:cart-rail-stop-e]]}]}
-    :exclusive? true}
-   {:id :stump-w
-    :label "Stump W - None"
-    :terrain :cart-rail
-    :match {:nw :ignore
-            :n :none
-            :ne :ignore
-            :w :none
-            :e :same
-            :sw :ignore
-            :s :none
-            :se :ignore}
-    :output {:anchor {:x 0 :y 0}
-             :layers [{:id :layer
-                       :tileset :cave-env
-                       :tiles [[nil]]
-                       :transition-overlays [[:cart-rail-stop-w]]}]}
-    :exclusive? true}
-   {:id :stump-n
-    :label "Stump N - None"
-    :terrain :cart-rail
-    :match {:nw :ignore
-            :n :none
-            :ne :ignore
-            :w :none
-            :e :none
-            :sw :ignore
-            :s :same
-            :se :ignore}
-    :output {:anchor {:x 0 :y 0}
-             :layers [{:id :layer
-                       :tileset :cave-env
-                       :tiles [[:cart-rail-stop-n]]}]}
-    :exclusive? true}
-   {:id :ring-nw
-    :label "Ring NW - None"
-    :terrain :cart-rail
-    :match {:nw :ignore
-            :n :same
-            :ne :ignore
-            :w :same
-            :e :none
-            :sw :ignore
-            :s :none
-            :se :ignore}
-    :output {:anchor {:x 0 :y 0}
-             :layers [{:id :layer
-                       :tileset :cave-env
-                       :tiles [[:cart-rail-bend-nw]]}]}
-    :exclusive? true}
-   {:id :ring-ne
-    :label "Ring NE - None"
-    :terrain :cart-rail
-    :match {:nw :ignore
-            :n :same
-            :ne :ignore
-            :w :none
-            :e :same
-            :sw :ignore
-            :s :none
-            :se :ignore}
-    :output {:anchor {:x 0 :y 0}
-             :layers [{:id :layer
-                       :tileset :cave-env
-                       :tiles [[:cart-rail-bend-ne]]}]}
-    :exclusive? true}
-   {:id :ring-sw
-    :label "Ring SW - None"
-    :terrain :cart-rail
-    :match {:nw :ignore
-            :n :none
-            :ne :ignore
-            :w :same
-            :e :none
-            :sw :ignore
-            :s :same
-            :se :ignore}
-    :output {:anchor {:x 0 :y 0}
-             :layers [{:id :layer
-                       :tileset :cave-env
-                       :tiles [[:cart-rail-bend-sw]]}]}
-    :exclusive? true}
-   {:id :ring-se
-    :label "Ring SE - None"
-    :terrain :cart-rail
-    :match {:nw :ignore
-            :n :none
-            :ne :ignore
-            :w :none
-            :e :same
-            :sw :ignore
-            :s :same
-            :se :ignore}
-    :output {:anchor {:x 0 :y 0}
-             :layers [{:id :layer
-                       :tileset :cave-env
-                       :tiles [[:cart-rail-bend-se]]}]}
-    :exclusive? true}
-   {:id :ring-v
-    :label "Ring V - None"
-    :terrain :cart-rail
-    :match {:nw :ignore
-            :n :same
-            :ne :ignore
-            :w :none
-            :e :none
-            :sw :ignore
-            :s :same
-            :se :ignore}
-    :output {:anchor {:x 0 :y 0}
-             :layers [{:id :layer
-                       :tileset :cave-env
-                       :tiles [[:cart-rail-v-1]]}]}
-    :exclusive? true}
-   {:id :ring-h
-    :label "Ring H - None"
-    :terrain :cart-rail
-    :match {:nw :ignore
-            :n :none
-            :ne :ignore
-            :w :same
-            :e :same
-            :sw :ignore
-            :s :none
-            :se :ignore}
-    :output {:anchor {:x 0 :y 0}
-             :layers [{:id :layer
-                       :tileset :cave-env
-                       :tiles [[:cart-rail-h-1]]}]}
-    :exclusive? true}])
-
-(defun cart-rail-ring-test-tilemap []
-  {:width 16
-   :height 9
-   :tile-size {:w 16 :h 16}
-   :tilesets [{:id :cave-env
-               :tiles [{:id :cart-rail-h-1}
-                       {:id :cart-rail-v-1}
-                       {:id :cart-rail-bend-se}
-                       {:id :cart-rail-bend-sw}
-                       {:id :cart-rail-bend-ne}
-                       {:id :cart-rail-bend-nw}
-                       {:id :cart-rail-stop-e}
-                       {:id :cart-rail-stop-w}
-                       {:id :cart-rail-stop-n}]}]
-   :terrain-sets [{:id :mine-env-set
-                   :tileset :cave-env
-                   :terrains [{:id :cart-rail
-                               :label "Cart Rail"
-                               :tile :cart-rail-v-1}]}]
-   :rulesets [{:id :mine-env-set-rules
-               :label "Terrain rules"
-               :kind :terrain-stamp
-               :terrain-set :mine-env-set
-               :source-layer nil
-               :rules cart-rail-ring-rules}]
-   :layers [{:id :rails
-             :data-kind :terrain
-             :terrain-set :mine-env-set
-             :tiles [[nil nil nil nil nil nil :cart-rail nil nil :cart-rail nil nil nil :cart-rail nil nil]
-                     [nil :cart-rail :cart-rail :cart-rail nil nil :cart-rail nil nil nil :cart-rail :cart-rail nil :cart-rail :cart-rail nil]
-                     [nil nil nil nil nil nil :cart-rail nil nil nil :cart-rail nil nil nil nil nil]
-                     [nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil]
-                     [nil nil nil :cart-rail nil nil nil nil nil nil nil nil nil nil nil nil]
-                     [nil :cart-rail :cart-rail nil nil nil :cart-rail nil nil nil :cart-rail nil nil nil nil nil]
-                     [nil nil :cart-rail nil nil nil :cart-rail :cart-rail nil :cart-rail :cart-rail nil nil nil :cart-rail nil]
-                     [nil nil nil nil nil :cart-rail nil nil nil nil nil :cart-rail nil :cart-rail :cart-rail :cart-rail]
-                     [nil :cart-rail :cart-rail nil nil nil nil nil nil nil nil nil nil nil nil nil]]}]})
-
-(defun cart-rail-ring-output-layer [render-map]
-  (head (filter (:layers render-map)
-                (fn [layer]
-                  (= (:ruleset layer) :mine-env-set-rules)))))
-
-(defun cart-rail-ring-source-layer [render-map]
-  (head (filter (:layers render-map)
-                (fn [layer]
-                  (and (= (:render-source-layer-id layer) :rails)
-                       (= (:tileset layer) :cave-env)
-                       (nil? (:ruleset layer)))))))
-
-(defun cart-rail-ring-transition-layer [render-map]
-  (head (filter (:layers render-map)
-                (fn [layer]
-                  (= (:tileset layer) :pixils-transition-tiles)))))
-
-(defun cart-rail-ring-transition-tileset [render-map]
-  (head (filter (:tilesets render-map)
-                (fn [tileset]
-                  (= (:id tileset) :pixils-transition-tiles)))))
-
-(defun assert-cart-rail-ring-output [render-map]
-  (let [layer (cart-rail-ring-output-layer render-map)
-        source-layer (cart-rail-ring-source-layer render-map)
-        transition-layer (cart-rail-ring-transition-layer render-map)
-        transition-tileset (cart-rail-ring-transition-tileset render-map)
-        west-stump (get-in transition-layer [:tiles 8 1])
-        west-stump-tile (head (:tiles transition-tileset))]
-    (is (= :cave-env (:tileset layer)))
-    (is (= :cart-rail-h-1 (get-in layer [:tiles 1 2])))
-    (is (= :cart-rail-v-1 (get-in layer [:tiles 1 6])))
-    (is (= :cart-rail-bend-se (get-in layer [:tiles 1 10])))
-    (is (= :cart-rail-bend-sw (get-in layer [:tiles 5 2])))
-    (is (= :cart-rail-bend-ne (get-in layer [:tiles 6 6])))
-    (is (= :cart-rail-bend-nw (get-in layer [:tiles 6 10])))
-    (is (= :cart-rail-stop-e (get-in layer [:tiles 1 14])))
-    (is (nil? (get-in source-layer [:tiles 8 1])))
-    (is (= {:tileset :pixils-transition-tiles
-            :tile (:id west-stump-tile)}
-           west-stump))
-    (is (= :cart-rail-stop-w
-           (get-in west-stump-tile [:overlay :tile])))
-    (is (= :cart-rail-stop-n (get-in layer [:tiles 6 14])))))
-
-(deftest render-map-applies-single-terrain-ring-rules-with-diagonal-neighbors
-  (assert-cart-rail-ring-output
-   (projection/render-map (cart-rail-ring-test-tilemap))))
-
-(def terrain-rule-as-test-tilemap
-  {:width 2
-   :height 1
-   :tile-size {:w 16 :h 16}
-   :tilesets [{:id :mine-env
-               :tiles [{:id :rail-preview}
-                       {:id :rail-connected}
-                       {:id :rail-stump}]}]
-   :terrain-sets [{:id :mine-env-set
-                   :tileset :mine-env
-                   :terrains [{:id :cart-rail
-                               :tile :rail-preview}]}]
-   :rulesets [{:id :rail-rules
-               :kind :terrain-stamp
-               :terrain-set :mine-env-set
-               :source-layer :rails
-               :rules [{:id :connected-east
-                        :terrain :cart-rail
-                        :match {:e :same}
-                        :output {:anchor {:x 0 :y 0}
-                                 :layers [{:id :rail-output
-                                           :tileset :mine-env
-                                           :tiles [[:rail-connected]]}]}
-                        :exclusive? true}
-                       {:id :stump-east
-                        :terrain :cart-rail
-                        :match {:e :none}
-                        :output {:anchor {:x 0 :y 0}
-                                 :layers [{:id :rail-output
-                                           :tileset :mine-env
-                                           :tiles [[:rail-stump]]}]}
-                        :exclusive? true}]}]
-   :layers [{:id :rails
-             :data-kind :terrain
-             :terrain-set :mine-env-set
-             :tiles [[:cart-rail {:terrain-rule/as :cart-rail}]]}]})
-
-(defun terrain-rule-as-output-layer [render-map]
-  (head (filter (:layers render-map)
-                (fn [layer]
-                  (= (:ruleset layer) :rail-rules)))))
-
-(defun terrain-rule-as-source-layer [render-map]
-  (head (filter (:layers render-map)
-                (fn [layer]
-                  (and (= (:render-source-layer-id layer) :rails)
-                       (nil? (:ruleset layer)))))))
-
-(defun assert-terrain-rule-as-output [render-map]
-  (let [output-layer (terrain-rule-as-output-layer render-map)
-        source-layer (terrain-rule-as-source-layer render-map)]
-    (is (= :rail-connected
-           (get-in output-layer [:tiles 0 0])))
-    (is (= nil
-           (get-in output-layer [:tiles 0 1])))
-    (is (= nil
-           (get-in source-layer [:tiles 0 1])))))
-
-(deftest render-map-uses-terrain-rule-as-for-neighbor-matching
-  (assert-terrain-rule-as-output
-   (projection/render-map terrain-rule-as-test-tilemap)))
-
-(def transition-mask-test-ref {:mask-set :soft-edge
-                               :mask :north})
 
 (defun transition-mask-test-tilemap []
   {:width 3
@@ -623,8 +65,7 @@
                          :source {:type :tile-composition
                                   :tileset :world
                                   :tiles [{:tile :mask-north
-                                           :offset {:x 0
-                                                    :y 0}}]}}]}]
+                                           :offset {:x 0 :y 0}}]}}]}]
    :terrain-sets [{:id :terrain
                    :tileset :world
                    :terrains [{:id :grass
@@ -644,8 +85,8 @@
                                  :layers [{:target-layer :visuals
                                            :tileset :world
                                            :tiles [[nil]]
-                                           :transition-masks
-                                           [[transition-mask-test-ref]]}]}}]}]
+                                           :transition-masks [[{:mask-set :soft-edge
+                                                                :mask :north}]]}]}}]}]
    :layers [{:id :base
              :data-kind :terrain
              :terrain-set :terrain
@@ -657,782 +98,1522 @@
              :tiles [[nil nil nil]
                      [nil nil nil]]}]})
 
-(defun transition-mask-generated-tileset [render-map]
-  (head (filter (:tilesets render-map)
-                (fn [tileset]
-                  (= (:id tileset) :pixils-transition-tiles)))))
 
-(defun transition-mask-layer [render-map]
-  (head (filter (:layers render-map)
-                (fn [layer]
-                  (= (:tileset layer) :pixils-transition-tiles)))))
+
+;; pixils.tilemap.projection/live-base-tilemap
 
-(defun transition-mask-world-layer [render-map]
-  (head (filter (:layers render-map)
-                (fn [layer]
-                  (= (:tileset layer) :world)))))
+(deftest live-base-tilemap/tags-base-and-masks-overlay-cells
+  (s/when []
+    (projection/live-base-tilemap live-base-tilemap-test-map
+                                  {:base-layer-id :base
+                                   :masked-positions [{:x 1 :y 0}]
+                                   :masked-tile-refs {:door true}
+                                   :tilemap-props {:atlas/legacy-source? true}
+                                   :base-layer-props {:atlas/legacy-base? true}
+                                   :overlay-layer-defaults {:atlas/render-position :under-actors}}))
 
-(deftest transition-tile-definition-supports_explicit_preview_terrains
-  (let [tile (projection/transition-tile-definition
-              {:tilemap (transition-mask-test-tilemap)
-               :source-layer nil
-               :ruleset {:terrain-set :terrain}
-               :rule {:terrain :grass
-                      :match {:n {:terrain :water}}}
-               :mask transition-mask-test-ref
-               :source-position {:x 0 :y 0}})]
-    (is (= :transition-mask (:type tile)))
-    (is (= :grass-fill (get-in tile [:base :tile])))
-    (is (= :water-fill (get-in tile [:overlay :tile])))
-    (is (= :mask-north
-           (get-in tile [:mask-source :tiles 0 :tile-definition :id])))
-    (is (= {:walkable true
-            :cost 4
-            :sound :grass
-            :edge :soft}
-           (:properties tile)))))
+  (s/then [tilemap]
+    (is (= {:atlas/legacy-source? true
+            :layers [{:id :base
+                      :tiles [[:floor :door nil]
+                              [:wall :floor :door]]
+                      :atlas/legacy-base? true}
+                     {:id :objects
+                      :tiles [[nil nil nil]
+                              [nil nil nil]]
+                      :atlas/render-position :under-actors}
+                     {:id :render
+                      :tiles [[nil nil nil]
+                              [nil nil nil]]
+                      :atlas/render-position :under-actors}]}
+           {:atlas/legacy-source? (:atlas/legacy-source? tilemap)
+            :layers (for [layer (:layers tilemap)]
+                      (select-keys layer
+                                   [:id :tiles :atlas/legacy-base?
+                                    :atlas/render-position]))}))))
 
-(deftest transition-mask-materialization-inserts_dynamic_tile_refs_into_terrain_product_layer
-  (let [render-map (projection/render-map
-                    (transition-mask-test-tilemap))
-        generated-tileset (transition-mask-generated-tileset render-map)
-        transition-layer (transition-mask-layer render-map)]
-    (is (= :pixils-transition-tiles (:id generated-tileset)))
-    (is (= {:tileset :pixils-transition-tiles
-            :tile (:id (head (:tiles generated-tileset)))}
-           (get-in transition-layer [:tiles 1 1])))
-    (is (= {:tileset :pixils-transition-tiles
-            :tile (:id (nth (:tiles generated-tileset) 1))}
-           (get-in transition-layer [:tiles 1 2])))))
+(deftest live-base-tilemap/keeps-existing-overlay-default-keys
+  (s/when []
+    (projection/live-base-tilemap (assoc-in live-base-tilemap-test-map
+                                            [:layers 1 :atlas/render-position]
+                                            :over-actors)
+                                  {:base-layer-id :base
+                                   :overlay-layer-defaults {:atlas/render-position :under-actors}}))
 
-(deftest transition-mask-materialization-clears_original_terrain_cells_under_dynamic_refs
-  (let [render-map (projection/render-map
-                    (transition-mask-test-tilemap))
-        terrain-layer (transition-mask-world-layer render-map)]
-    (is (nil? (get-in terrain-layer [:tiles 1 1])))
-    (is (nil? (get-in terrain-layer [:tiles 1 2])))))
+  (s/then [tilemap]
+    (is (= {:id :objects
+            :atlas/render-position :over-actors}
+           (select-keys (-> tilemap :layers (nth 1))
+                        [:id :atlas/render-position])))))
 
-(deftest transition-mask-materialization-builds_distinct_masked_tile_definition
-  (let [render-map (projection/render-map
-                    (transition-mask-test-tilemap))
-        generated-tile (head (:tiles (transition-mask-generated-tileset
-                                      render-map)))]
-    (is (= :transition-mask (:type generated-tile)))
-    (is (= :grass-fill (get-in generated-tile [:base :tile])))
-    (is (= :water-fill (get-in generated-tile [:overlay :tile])))
-    (is (not= (get-in generated-tile [:base :tile])
-              (get-in generated-tile [:overlay :tile])))
-    (is (= transition-mask-test-ref (:mask generated-tile)))
-    (is (= {:walkable true
-            :cost 4
-            :sound :grass
-            :edge :soft}
-           (:properties generated-tile)))
-    (is (= :mask-north
-           (get-in generated-tile [:mask-source :tiles 0 :tile])))
-    (is (= :mask-north
-           (get-in generated-tile
-                   [:mask-source :tiles 0 :tile-definition :id])))))
 
-(deftest transition-mask-materialization_can_treat_solid_mask_as_opposing
-  (let [mask-ref (assoc transition-mask-test-ref
-                        :polarity
-                        :solid-is-opposing)
-        render-map (projection/render-map
-                    (assoc-in (transition-mask-test-tilemap)
-                              [:rulesets 0 :rules 0 :output :layers 0
-                               :transition-masks 0 0]
-                              mask-ref))
-        generated-tile (head (:tiles (transition-mask-generated-tileset
-                                      render-map)))]
-    (is (= :transition-mask (:type generated-tile)))
-    (is (= :water-fill (get-in generated-tile [:base :tile])))
-    (is (= :grass-fill (get-in generated-tile [:overlay :tile])))
-    (is (= mask-ref (:mask generated-tile)))
-    (is (= :solid-is-opposing (:mask-polarity generated-tile)))))
+
+;; pixils.tilemap.projection/render-map
 
-(deftest transition-mask-materialization-keeps_dynamic_refs_when_tile_variants_exist
-  (let [render-map (projection/render-map
-                    (assoc (transition-mask-test-tilemap)
-                           :tile-substitution-rules
-                           [{:tileset :world
-                             :tile :grass-fill
-                             :choices [{:tile :grass-variant
-                                        :weight 1}]}
-                            {:tileset :world
-                             :tile :water-fill
-                             :choices [{:tile :water-variant
-                                        :weight 1}]}]))
-        generated-tileset (transition-mask-generated-tileset render-map)
-        transition-layer (transition-mask-layer render-map)
-        transition-cell (get-in transition-layer [:tiles 1 1])]
-    (is (= {:tileset :pixils-transition-tiles
-            :tile (:id (head (:tiles generated-tileset)))}
-           transition-cell))
-    (is (not= :grass-variant transition-cell))
-    (is (not= :water-variant transition-cell))))
+(deftest render-map/keeps-tile-ref-layers-render-ready
+  (s/when []
+    (projection/render-map {:width 2
+                            :height 1
+                            :tile-size 16
+                            :layers [{:id :base
+                                      :tileset :game
+                                      :tiles [[:dirt :grass]]}]}))
 
-(deftest transition-mask-diagnostics-report_matching_generated_entries
-  (let [diagnostics (projection/transition-mask-diagnostics
-                     (transition-mask-test-tilemap))
-        entry (head (:entries diagnostics))]
-    (is (= true (:has-transition-mask-rules? diagnostics)))
-    (is (= 2 (:matched-transition-entries diagnostics)))
-    (is (= 2 (:generated-transition-entries diagnostics)))
-    (is (= 0 (:failed-transition-entries diagnostics)))
-    (is (= 0 (:warning-transition-entries diagnostics)))
-    (is (= {:source-layer :base
-            :ruleset :shore-rules
-            :rule :grass-north-water
-            :x 1
-            :y 1
-            :mask transition-mask-test-ref
-            :generated? true
-            :reasons []}
-           (dissoc entry :generated-tile)))
-    (is (= :pixils-transition-tiles
-           (-> entry :generated-tile :tileset)))))
+  (s/then [render-map]
+    (is (= {:width 2
+            :layers [{:id :base
+                      :tileset :game
+                      :tiles [[:dirt :grass]]
+                      :data-kind :tile-ref}]}
+           (select-keys render-map
+                        [:width :layers])))))
 
-(deftest transition-mask-diagnostics-report_when_rules_do_not_match
-  (let [diagnostics (projection/transition-mask-diagnostics
-                     (assoc-in (transition-mask-test-tilemap)
-                               [:layers 0 :tiles]
-                               [[:water :water :sand]
-                                [:water :water :sand]]))]
-    (is (= true (:has-transition-mask-rules? diagnostics)))
-    (is (= 0 (:matched-transition-entries diagnostics)))
-    (is (= 0 (:generated-transition-entries diagnostics)))))
+(deftest render-map/converts-terrain-layers-to-preview-tiles
+  (s/when []
+    (projection/render-map {:width 2
+                            :height 1
+                            :terrain-sets [{:id :terrain
+                                            :tileset :world
+                                            :terrains [{:id :grass
+                                                        :tile :grass-tile}
+                                                       {:id :water
+                                                        :tile :water-tile}]}]
+                            :layers [{:id :base
+                                      :data-kind :terrain
+                                      :terrain-set :terrain
+                                      :tiles [[:grass :water]]}]}))
 
-(deftest transition-mask-diagnostics-report_missing_mask_references
-  (let [diagnostics (projection/transition-mask-diagnostics
-                     (assoc-in (transition-mask-test-tilemap)
-                               [:rulesets 0 :rules 0
-                                :output :layers 0
-                                :transition-masks 0 0]
-                               {:mask-set :missing
-                                :mask :north}))
-        entry (head (:entries diagnostics))]
-    (is (= 2 (:matched-transition-entries diagnostics)))
-    (is (= 0 (:generated-transition-entries diagnostics)))
-    (is (= 2 (:failed-transition-entries diagnostics)))
-    (is (= false (:generated? entry)))
-    (is (= [:missing-mask-definition :missing-mask-source]
-           (:reasons entry)))))
+  (s/then [render-map]
+    (is (= [{:data-kind :tile-ref
+             :tileset :world
+             :render-source-layer-id :base
+             :tiles [[:grass-tile :water-tile]]}]
+           (for [layer (:layers render-map)]
+             (select-keys layer [:data-kind :tileset :render-source-layer-id :tiles]))))))
 
-(deftest render-map-applies-terrain-stamp-transition-mask-rules
-  (let [mask-ref {:mask-set :soft-edge
-                  :mask :north}
-        render-map (projection/render-map
-                    {:width 3
-                     :height 2
-                     :tile-size {:w 16 :h 16}
-                     :tilesets [{:id :world
-                                 :tiles [{:id :grass-fill
-                                          :type :color
-                                          :color {:r 0 :g 200 :b 0}}
-                                         {:id :water-fill
-                                          :type :color
-                                          :color {:r 0 :g 0 :b 200}}
-                                         {:id :sand-fill
-                                          :type :color
-                                          :color {:r 220 :g 200 :b 120}}
-                                         {:id :mask-north
-                                          :type :sprite
-                                          :image :terrain/masks
-                                          :source {:x 0 :y 0 :w 16 :h 16}}]}]
-                     :mask-sets [{:id :soft-edge
-                                  :mask-size {:w 16 :h 16}
-                                  :masks [{:id :north
-                                           :source {:type :tile-composition
-                                                    :tileset :world
-                                                    :tiles [{:tile :mask-north
-                                                             :offset {:x 0
-                                                                      :y 0}}]}}]}]
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :grass
-                                                 :tile :grass-fill}
-                                                {:id :water
-                                                 :tile :water-fill}
-                                                {:id :sand
-                                                 :tile :sand-fill}]}]
-                     :rulesets [{:id :shore-rules
-                                 :kind :terrain-stamp
-                                 :terrain-set :terrain
-                                 :source-layer :base
-                                 :rules [{:id :grass-north-water
-                                          :terrain :grass
-                                          :match {:n :other-terrain}
-                                          :output {:anchor {:x 0 :y 0}
-                                                   :layers [{:target-layer :visuals
-                                                             :tileset :world
-                                                             :tiles [[nil]]
-                                                             :transition-masks [[mask-ref]]}]}}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[nil :water :sand]
-                                       [nil :grass :grass]]}
-                             {:id :visuals
-                               :data-kind :tile-ref
-                               :tileset :world
-                               :tiles [[nil nil nil]
-                                       [nil nil nil]]}]})
-        generated-tileset (head (:tilesets render-map))
-        generated-tiles (:tiles generated-tileset)
-        generated-tile (head generated-tiles)
-        transition-layer (head (filter (:layers render-map)
-                                       (fn [layer]
-                                         (= (:tileset layer)
-                                            :pixils-transition-tiles))))
-        terrain-layer (head (filter (:layers render-map)
-                                    (fn [layer]
-                                      (= (:tileset layer) :world))))
-        water-cell (get-in transition-layer [:tiles 1 1])
-        sand-cell (get-in transition-layer [:tiles 1 2])]
-    (is (= :pixils-transition-tiles (:id generated-tileset)))
-    (is (= [:base/world :base/pixils-transition-tiles :visuals]
-           (map (:layers render-map) :id)))
-    (is (= :base/pixils-transition-tiles (:id transition-layer)))
-    (is (nil? (get-in terrain-layer [:tiles 1 1])))
-    (is (nil? (get-in terrain-layer [:tiles 1 2])))
-    (is (= {:tileset :pixils-transition-tiles
-            :tile (:id generated-tile)}
-           water-cell))
-    (is (= {:tileset :pixils-transition-tiles
-            :tile (:id (nth generated-tiles 1))}
-           sand-cell))
-    (is (= [:water-fill :sand-fill]
-           (map generated-tiles
-                (fn [tile]
-                  (get-in tile [:overlay :tile])))))
-    (is (= :transition-mask (:type generated-tile)))
-    (is (= :grass-fill (get-in generated-tile [:base :tile])))
-    (is (= :water-fill (get-in generated-tile [:overlay :tile])))
-    (is (= mask-ref (:mask generated-tile)))
-    (is (= :mask-north
-           (get-in generated-tile [:mask-source :tiles 0 :tile])))
-    (is (= :mask-north
-           (get-in generated-tile
-                   [:mask-source :tiles 0 :tile-definition :id])))))
+(deftest render-map/preserves-empty-terrain-cells
+  (s/when []
+    (projection/render-map {:width 2
+                            :height 1
+                            :terrain-sets [{:id :terrain
+                                            :tileset :world
+                                            :terrains [{:id :grass
+                                                        :tile :grass-tile}]}]
+                            :layers [{:id :base
+                                      :data-kind :terrain
+                                      :terrain-set :terrain
+                                      :tiles [[nil :grass]]}]}))
 
-(deftest render-map-applies-terrain-stamp-transition-overlay-rules
-  (let [render-map (projection/render-map
-                    {:width 2
-                     :height 2
-                     :tile-size {:w 16 :h 16}
-                     :tilesets [{:id :world
-                                 :tiles [{:id :grass-fill}
-                                         {:id :mountain-fill
-                                          :properties {:blocked true
-                                                       :cost 9
-                                                       :source :mountain}}
-                                         {:id :mountain-nw-overlay
-                                          :properties {:cost 2
-                                                       :edge :corner}}]}]
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :grass
-                                                 :tile :grass-fill}
-                                                {:id :mountain
-                                                 :tile :mountain-fill}]}]
-                     :rulesets [{:id :mountain-rules
-                                 :kind :terrain-stamp
-                                 :terrain-set :terrain
-                                 :source-layer :base
-                                 :rules [{:id :mountain-north-grass
-                                          :terrain :mountain
-                                          :match {:n :other-terrain}
-                                          :output {:anchor {:x 0 :y 0}
-                                                   :layers [{:target-layer :visuals
-                                                             :tileset :world
-                                                             :tiles [[nil]]
-                                                             :transition-overlays
-                                                             [[:mountain-nw-overlay]]}]}}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[:grass :grass]
-                                       [:mountain :mountain]]}
-                              {:id :visuals
-                               :data-kind :tile-ref
-                               :tileset :world
-                               :tiles [[nil nil]
-                                       [nil nil]]}]})
-        generated-tileset (head (:tilesets render-map))
-        generated-tile (head (:tiles generated-tileset))
-        transition-layer (head (filter (:layers render-map)
-                                       (fn [layer]
-                                         (= (:tileset layer)
-                                            :pixils-transition-tiles))))
-        terrain-layer (head (filter (:layers render-map)
-                                    (fn [layer]
-                                      (= (:tileset layer) :world))))]
-    (is (= :pixils-transition-tiles (:id generated-tileset)))
-    (is (= :transition-overlay (:type generated-tile)))
-    (is (= :grass-fill (get-in generated-tile [:base :tile])))
-    (is (= :mountain-nw-overlay (get-in generated-tile [:overlay :tile])))
-    (is (= :grass-fill (get-in generated-tile [:base :tile-definition :id])))
-    (is (= :mountain-nw-overlay
-           (get-in generated-tile [:overlay :tile-definition :id])))
-    (is (= {:blocked true
-            :cost 2
-            :source :mountain
-            :edge :corner}
-           (:properties generated-tile)))
-    (is (= {:tileset :pixils-transition-tiles
-            :tile (:id generated-tile)}
-           (get-in transition-layer [:tiles 1 0])))
-    (is (nil? (get-in terrain-layer [:tiles 1 0])))))
-
-(deftest render-rect-applies-terrain-stamp-transition-mask-rules
-  (let [mask-ref {:mask-set :soft-edge
-                  :mask :north}
-        render-map (projection/render-rect
-                    {:width 3
-                     :height 2
-                     :tile-size {:w 16 :h 16}
-                     :tilesets [{:id :world
-                                 :tiles [{:id :grass-fill}
-                                         {:id :water-fill}
-                                         {:id :sand-fill}
-                                         {:id :mask-north
-                                          :type :sprite
-                                          :image :terrain/masks
-                                          :source {:x 0 :y 0 :w 16 :h 16}}]}]
-                     :mask-sets [{:id :soft-edge
-                                  :mask-size {:w 16 :h 16}
-                                  :masks [{:id :north
-                                           :source {:type :tile-composition
-                                                    :tileset :world
-                                                    :tiles [{:tile :mask-north
-                                                             :offset {:x 0
-                                                                      :y 0}}]}}]}]
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :grass
-                                                 :tile :grass-fill}
-                                                {:id :water
-                                                 :tile :water-fill}
-                                                {:id :sand
-                                                 :tile :sand-fill}]}]
-                     :rulesets [{:id :shore-rules
-                                 :kind :terrain-stamp
-                                 :terrain-set :terrain
-                                 :source-layer :base
-                                 :rules [{:id :grass-north-water
-                                          :terrain :grass
-                                          :match {:n :other-terrain}
-                                          :output {:anchor {:x 0 :y 0}
-                                                   :layers [{:target-layer :visuals
-                                                             :tileset :world
-                                                             :tiles [[nil]]
-                                                             :transition-masks [[mask-ref]]}]}}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[nil :water :sand]
-                                       [nil :grass :grass]]}
-                              {:id :visuals
-                               :data-kind :tile-ref
-                               :tileset :world
-                               :tiles [[nil nil nil]
-                                       [nil nil nil]]}]}
-                    {:x 1 :y 1 :w 2 :h 1})
-        generated-tileset (head (:tilesets render-map))
-        generated-tiles (:tiles generated-tileset)
-        transition-layer (head (filter (:layers render-map)
-                                       (fn [layer]
-                                         (= (:tileset layer)
-                                            :pixils-transition-tiles))))]
-    (is (= :pixils-transition-tiles (:id generated-tileset)))
-    (is (= {:x 1 :y 1 :w 2 :h 1} (:source-rect render-map)))
-    (is (= {:tileset :pixils-transition-tiles
-            :tile (:id (head generated-tiles))}
-           (get-in transition-layer [:tiles 0 0])))
-    (is (= {:tileset :pixils-transition-tiles
-            :tile (:id (nth generated-tiles 1))}
-           (get-in transition-layer [:tiles 0 1])))
-    (is (= [:water-fill :sand-fill]
-           (map generated-tiles
-                (fn [tile]
-                  (get-in tile [:overlay :tile])))))))
-
-(deftest render-map-keeps-source-for-unresolved-stamp-output-tile
-  (let [render-map (projection/render-map
-                    {:width 3
-                     :height 3
-                     :tilesets [{:id :world
-                                 :tiles [{:id :cave-fill}]}]
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :cave-wall
-                                                 :tile :cave-fill}]}]
-                     :rulesets [{:id :cave-rules
-                                 :kind :terrain-stamp
-                                 :terrain-set :terrain
-                                 :source-layer :base
-                                 :rules [{:id :solid-cave
-                                          :terrain :cave-wall
-                                          :match {:n :same
-                                                  :e :same
-                                                  :s :same
-                                                  :w :same}
-                                          :output {:anchor {:x 0 :y 0}
-                                                   :layers [{:tileset :world
-                                                             :tiles [[:missing-cave-tile]]}]}}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[:cave-wall :cave-wall :cave-wall]
-                                       [:cave-wall :cave-wall :cave-wall]
-                                       [:cave-wall :cave-wall :cave-wall]]}]})]
-    (is (= [:base (keyword "base/cave-rules/world")]
-           (map (:layers render-map) :id)))
-    (is (= :cave-fill (get-in render-map [:layers 0 :tiles 1 1])))
-    (is (= :missing-cave-tile (get-in render-map [:layers 1 :tiles 1 1])))))
-
-(deftest render-map-respects-tilemap-show-terrain-rules-flag
-  (let [render-map (projection/render-map
-                    {:width 3
-                     :height 2
-                     :show-terrain-rules? false
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :grass
-                                                 :tile :grass-fill}
-                                                {:id :water
-                                                 :tile :water-fill}]}]
-                     :rulesets [{:id :shore-rules
-                                 :kind :terrain-stamp
-                                 :terrain-set :terrain
-                                 :source-layer :base
-                                 :rules [{:id :grass-north-water
-                                          :terrain :grass
-                                          :match {:n {:terrain :water}}
-                                          :output {:anchor {:x 1 :y 1}
-                                                   :layers [{:target-layer :visuals
-                                                             :tileset :world
-                                                             :tiles [[nil nil nil]
-                                                                     [nil :shore-n nil]
-                                                                     [nil nil nil]]}]}}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[nil :water nil]
-                                       [nil :grass nil]]}
-                              {:id :visuals
-                               :data-kind :tile-ref
-                               :tileset :world
-                               :tiles [[nil nil nil]
-                                       [nil nil nil]]}]})]
-    (is (= [:base :visuals]
-           (map (:layers render-map) :id)))
-    (is (= :grass-fill (get-in render-map [:layers 0 :tiles 1 1])))
-    (is (nil? (get-in render-map [:layers 1 :tiles 1 1])))))
-
-(deftest render-rect-applies-terrain-stamp-rules-inside-rect
-  (let [render-map (projection/render-rect
-                    {:width 3
-                     :height 2
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :grass
-                                                 :tile :grass-fill}
-                                                {:id :water
-                                                 :tile :water-fill}]}]
-                     :rulesets [{:id :shore-rules
-                                 :kind :terrain-stamp
-                                 :terrain-set :terrain
-                                 :source-layer :base
-                                 :rules [{:id :grass-north-water
-                                          :terrain :grass
-                                          :match {:n {:terrain :water}}
-                                          :output {:anchor {:x 1 :y 1}
-                                                   :layers [{:target-layer :visuals
-                                                             :tileset :world
-                                                             :tiles [[nil nil nil]
-                                                                     [nil :shore-n nil]
-                                                                     [nil nil nil]]}]}}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[nil :water nil]
-                                       [nil :grass nil]]}
-                              {:id :visuals
-                               :data-kind :tile-ref
-                               :tileset :world
-                               :tiles [[nil nil nil]
-                                       [nil nil nil]]}]}
-                    {:x 0 :y 0 :w 3 :h 2})]
-    (is (= {:x 0 :y 0 :w 3 :h 2} (:source-rect render-map)))
-    (is (= [:base :visuals :visuals]
-           (map (:layers render-map) :id)))
-    (is (nil? (get-in render-map [:layers 0 :tiles 1 1])))
-    (is (= :shore-n (get-in render-map [:layers 1 :tiles 1 1])))))
-
-(deftest render-rect-keeps-source-for-unresolved-stamp-output-tile
-  (let [render-map (projection/render-rect
-                    {:width 3
-                     :height 3
-                     :tilesets [{:id :world
-                                 :tiles [{:id :cave-fill}]}]
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :cave-wall
-                                                 :tile :cave-fill}]}]
-                     :rulesets [{:id :cave-rules
-                                 :kind :terrain-stamp
-                                 :terrain-set :terrain
-                                 :source-layer :base
-                                 :rules [{:id :solid-cave
-                                          :terrain :cave-wall
-                                          :match {:n :same
-                                                  :e :same
-                                                  :s :same
-                                                  :w :same}
-                                          :output {:anchor {:x 0 :y 0}
-                                                   :layers [{:tileset :world
-                                                             :tiles [[:missing-cave-tile]]}]}}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[:cave-wall :cave-wall :cave-wall]
-                                       [:cave-wall :cave-wall :cave-wall]
-                                       [:cave-wall :cave-wall :cave-wall]]}]}
-                    {:x 0 :y 0 :w 3 :h 3})]
-    (is (= [:base (keyword "base/cave-rules/world")]
-           (map (:layers render-map) :id)))
-    (is (= :cave-fill (get-in render-map [:layers 0 :tiles 1 1])))
-    (is (= :missing-cave-tile (get-in render-map [:layers 1 :tiles 1 1])))))
-
-(deftest render-rect-respects-tilemap-show-terrain-rules-flag
-  (let [render-map (projection/render-rect
-                    {:width 3
-                     :height 2
-                     :show-terrain-rules? false
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :grass
-                                                 :tile :grass-fill}
-                                                {:id :water
-                                                 :tile :water-fill}]}]
-                     :rulesets [{:id :shore-rules
-                                 :kind :terrain-stamp
-                                 :terrain-set :terrain
-                                 :source-layer :base
-                                 :rules [{:id :grass-north-water
-                                          :terrain :grass
-                                          :match {:n {:terrain :water}}
-                                          :output {:anchor {:x 1 :y 1}
-                                                   :layers [{:target-layer :visuals
-                                                             :tileset :world
-                                                             :tiles [[nil nil nil]
-                                                                     [nil :shore-n nil]
-                                                                     [nil nil nil]]}]}}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[nil :water nil]
-                                       [nil :grass nil]]}
-                              {:id :visuals
-                               :data-kind :tile-ref
-                               :tileset :world
-                               :tiles [[nil nil nil]
-                                       [nil nil nil]]}]}
-                    {:x 0 :y 0 :w 3 :h 2})]
-    (is (= [:base :visuals]
-           (map (:layers render-map) :id)))
-    (is (= :grass-fill (get-in render-map [:layers 0 :tiles 1 1])))
-    (is (nil? (get-in render-map [:layers 1 :tiles 1 1])))))
-
-(deftest render-rect-keeps-targetless-stamp-layer-id-stable
-  (let [render-map (projection/render-rect
-                    {:width 3
-                     :height 2
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :grass
-                                                 :tile :grass-fill}
-                                                {:id :water
-                                                 :tile :water-fill}]}]
-                     :rulesets [{:id :shore-rules
-                                 :kind :terrain-stamp
-                                 :terrain-set :terrain
-                                 :source-layer :base
-                                 :rules [{:id :grass-north-water
-                                          :terrain :grass
-                                          :match {:n {:terrain :water}}
-                                          :output {:anchor {:x 1 :y 1}
-                                                   :layers [{:id :layer
-                                                             :tileset :world
-                                                             :tiles [[nil nil nil]
-                                                                     [nil :shore-n nil]
-                                                                     [nil nil nil]]}]}}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[nil :water nil]
-                                       [nil :grass nil]]}]}
-                    {:x 0 :y 0 :w 3 :h 2})]
-    (is (= [:base (keyword "base/shore-rules/layer")]
-           (map (:layers render-map) :id)))
-    (is (= :shore-n (get-in render-map [:layers 1 :tiles 1 1])))))
-
-(deftest render-rect-clamps-to-map-bounds
-  (let [render-map (projection/render-rect
-                    {:width 3
-                     :height 2
-                     :layers [{:id :base
-                               :tileset :game
-                               :tiles [[:a :b :c]
-                                       [:d :e :f]]}]}
-                    {:x 2 :y 1 :w 4 :h 4})]
-    (is (= 1 (:width render-map)))
-    (is (= 1 (:height render-map)))
-    (is (= {:x 2 :y 1} (:origin render-map)))
-    (is (= [[:f]]
+  (s/then [render-map]
+    (is (= [[nil :grass-tile]]
            (-> render-map :layers (nth 0) :tiles)))))
 
-(deftest render-map-applies-stable-weighted-tile-substitution-rules
-  (let [render-map (projection/render-map
-                    {:width 5
-                     :height 1
-                     :tile-substitution-rules [{:tileset :world
-                                                :tile :floor
-                                                :algorithm :weighted-random
-                                                :seed 7
-                                                :choices [{:tile :floor
-                                                           :weight 4}
-                                                          {:tile :floor-crack
-                                                           :weight 1}]}]
-                     :layers [{:id :base
-                               :tileset :world
-                               :tiles [[:floor :floor :floor :floor :floor]]}]})]
+(deftest render-map/splits-terrain-layer-by-preview-tileset
+  (s/when []
+    (projection/render-map {:width 2
+                            :height 1
+                            :terrain-sets [{:id :terrain
+                                            :tileset :world
+                                            :terrains [{:id :grass
+                                                        :tile :grass-tile}
+                                                       {:id :water
+                                                        :tileset :effects
+                                                        :tile :water-tile}]}]
+                            :layers [{:id :base
+                                      :data-kind :terrain
+                                      :terrain-set :terrain
+                                      :tiles [[:grass :water]]}]}))
+
+  (s/then [render-map]
+    (is (= [{:id :base/world
+             :tiles [[:grass-tile nil]]}
+            {:id :base/effects
+             :tiles [[nil :water-tile]]}]
+           (for [layer (:layers render-map)]
+             (select-keys layer [:id :tiles]))))))
+
+(deftest render-map/applies-terrain-stamp-rules
+  (s/when []
+    (projection/render-map {:width 3
+                            :height 2
+                            :terrain-sets [{:id :terrain
+                                            :tileset :world
+                                            :terrains [{:id :grass
+                                                        :tile :grass-fill}
+                                                       {:id :water
+                                                        :tile :water-fill}]}]
+                            :rulesets [{:id :shore-rules
+                                        :kind :terrain-stamp
+                                        :terrain-set :terrain
+                                        :source-layer :base
+                                        :rules [{:id :grass-north-water
+                                                 :terrain :grass
+                                                 :match {:n {:terrain :water}}
+                                                 :output {:anchor {:x 1 :y 1}
+                                                          :layers [{:target-layer :visuals
+                                                                    :tileset :world
+                                                                    :tiles [[nil nil nil]
+                                                                            [nil :shore-n nil]
+                                                                            [nil nil nil]]}]}}]}]
+                            :layers [{:id :base
+                                      :data-kind :terrain
+                                      :terrain-set :terrain
+                                      :tiles [[nil :water nil]
+                                              [nil :grass nil]]}
+                                     {:id :visuals
+                                      :data-kind :tile-ref
+                                      :tileset :world
+                                      :tiles [[nil nil nil]
+                                              [nil nil nil]]}]}))
+
+  (s/then [render-map]
+    (is (= [{:id :base
+             :tiles [[nil :water-fill nil]
+                     [nil nil nil]]}
+            {:id :visuals
+             :tiles [[nil nil nil]
+                     [nil :shore-n nil]]}
+            {:id :visuals
+             :tiles [[nil nil nil]
+                     [nil nil nil]]}]
+           (for [layer (:layers render-map)]
+             (select-keys layer [:id :tiles]))))))
+
+(deftest render-map/terrain-stamp-rules-match-terrain-in-conditions
+  (s/when []
+    (projection/render-map {:width 5
+                            :height 2
+                            :terrain-sets [{:id :terrain
+                                            :tileset :world
+                                            :terrains [{:id :grass
+                                                        :tile :grass-fill}
+                                                       {:id :water
+                                                        :tile :water-fill}
+                                                       {:id :sand
+                                                        :tile :sand-fill}
+                                                       {:id :stone
+                                                        :tile :stone-fill}]}]
+                            :rulesets [{:id :edge-rules
+                                        :kind :terrain-stamp
+                                        :terrain-set :terrain
+                                        :source-layer :base
+                                        :rules [{:id :grass-north-soft-edge
+                                                 :terrain :grass
+                                                 :match {:n {:terrain-in [:water :sand]}}
+                                                 :output {:anchor {:x 1 :y 1}
+                                                          :layers [{:target-layer :visuals
+                                                                    :tileset :world
+                                                                    :tiles [[nil nil nil]
+                                                                            [nil :soft-edge nil]
+                                                                            [nil nil nil]]}]}}]}]
+                            :layers [{:id :base
+                                      :data-kind :terrain
+                                      :terrain-set :terrain
+                                      :tiles [[:water :sand :stone nil nil]
+                                              [:grass :grass :grass nil nil]]}
+                                     {:id :visuals
+                                      :data-kind :tile-ref
+                                      :tileset :world
+                                      :tiles [[nil nil nil nil nil]
+                                              [nil nil nil nil nil]]}]}))
+
+  (s/then [render-map]
+    (is (= [:soft-edge :soft-edge nil]
+           (take 3 (get-in render-map [:layers 1 :tiles 1]))))))
+
+(deftest render-map/terrain-stamp-rules-match-not-same-or-none
+  (s/when []
+    (projection/render-map {:width 3
+                            :height 2
+                            :terrain-sets [{:id :terrain
+                                            :tileset :world
+                                            :terrains [{:id :grass
+                                                        :tile :grass-fill}
+                                                       {:id :water
+                                                        :tile :water-fill}]}]
+                            :rulesets [{:id :edge-rules
+                                        :kind :terrain-stamp
+                                        :terrain-set :terrain
+                                        :source-layer :base
+                                        :rules [{:id :grass-north-not-same-or-none
+                                                 :terrain :grass
+                                                 :match {:n :not-same-or-none}
+                                                 :output {:anchor {:x 0 :y 0}
+                                                          :layers [{:target-layer :visuals
+                                                                    :tileset :world
+                                                                    :tiles [[:edge]]}]}}]}]
+                            :layers [{:id :base
+                                      :data-kind :terrain
+                                      :terrain-set :terrain
+                                      :tiles [[:water nil :grass]
+                                              [:grass :grass :grass]]}
+                                     {:id :visuals
+                                      :data-kind :tile-ref
+                                      :tileset :world
+                                      :tiles [[nil nil nil]
+                                              [nil nil nil]]}]}))
+
+  (s/then [render-map]
+    (is (= [:edge :edge nil]
+           (get-in render-map [:layers 1 :tiles 1])))))
+
+(deftest render-map/applies-single-terrain-ring-rules-with-diagonal-neighbors
+  (s/when []
+    (projection/render-map {:width 16
+                            :height 9
+                            :tile-size {:w 16 :h 16}
+                            :tilesets [{:id :cave-env
+                                        :tiles [{:id :cart-rail-h-1}
+                                                {:id :cart-rail-v-1}
+                                                {:id :cart-rail-bend-se}
+                                                {:id :cart-rail-bend-sw}
+                                                {:id :cart-rail-bend-ne}
+                                                {:id :cart-rail-bend-nw}
+                                                {:id :cart-rail-stop-e}
+                                                {:id :cart-rail-stop-w}
+                                                {:id :cart-rail-stop-n}]}]
+                            :terrain-sets [{:id :mine-env-set
+                                            :tileset :cave-env
+                                            :terrains [{:id :cart-rail
+                                                        :label "Cart Rail"
+                                                        :tile :cart-rail-v-1}]}]
+                            :rulesets [{:id :mine-env-set-rules
+                                        :label "Terrain rules"
+                                        :kind :terrain-stamp
+                                        :terrain-set :mine-env-set
+                                        :source-layer nil
+                                        :rules [{:id :stump-e
+                                                 :label "Stump E - None"
+                                                 :terrain :cart-rail
+                                                 :match {:nw :ignore
+                                                         :n :none
+                                                         :ne :ignore
+                                                         :w :same
+                                                         :e :none
+                                                         :sw :ignore
+                                                         :s :none
+                                                         :se :ignore}
+                                                 :output {:anchor {:x 0 :y 0}
+                                                          :layers [{:id :layer
+                                                                    :tileset :cave-env
+                                                                    :tiles [[:cart-rail-stop-e]]}]}
+                                                 :exclusive? true}
+                                                {:id :stump-w
+                                                 :label "Stump W - None"
+                                                 :terrain :cart-rail
+                                                 :match {:nw :ignore
+                                                         :n :none
+                                                         :ne :ignore
+                                                         :w :none
+                                                         :e :same
+                                                         :sw :ignore
+                                                         :s :none
+                                                         :se :ignore}
+                                                 :output {:anchor {:x 0 :y 0}
+                                                          :layers [{:id :layer
+                                                                    :tileset :cave-env
+                                                                    :tiles [[nil]]
+                                                                    :transition-overlays [[:cart-rail-stop-w]]}]}
+                                                 :exclusive? true}
+                                                {:id :stump-n
+                                                 :label "Stump N - None"
+                                                 :terrain :cart-rail
+                                                 :match {:nw :ignore
+                                                         :n :none
+                                                         :ne :ignore
+                                                         :w :none
+                                                         :e :none
+                                                         :sw :ignore
+                                                         :s :same
+                                                         :se :ignore}
+                                                 :output {:anchor {:x 0 :y 0}
+                                                          :layers [{:id :layer
+                                                                    :tileset :cave-env
+                                                                    :tiles [[:cart-rail-stop-n]]}]}
+                                                 :exclusive? true}
+                                                {:id :ring-nw
+                                                 :label "Ring NW - None"
+                                                 :terrain :cart-rail
+                                                 :match {:nw :ignore
+                                                         :n :same
+                                                         :ne :ignore
+                                                         :w :same
+                                                         :e :none
+                                                         :sw :ignore
+                                                         :s :none
+                                                         :se :ignore}
+                                                 :output {:anchor {:x 0 :y 0}
+                                                          :layers [{:id :layer
+                                                                    :tileset :cave-env
+                                                                    :tiles [[:cart-rail-bend-nw]]}]}
+                                                 :exclusive? true}
+                                                {:id :ring-ne
+                                                 :label "Ring NE - None"
+                                                 :terrain :cart-rail
+                                                 :match {:nw :ignore
+                                                         :n :same
+                                                         :ne :ignore
+                                                         :w :none
+                                                         :e :same
+                                                         :sw :ignore
+                                                         :s :none
+                                                         :se :ignore}
+                                                 :output {:anchor {:x 0 :y 0}
+                                                          :layers [{:id :layer
+                                                                    :tileset :cave-env
+                                                                    :tiles [[:cart-rail-bend-ne]]}]}
+                                                 :exclusive? true}
+                                                {:id :ring-sw
+                                                 :label "Ring SW - None"
+                                                 :terrain :cart-rail
+                                                 :match {:nw :ignore
+                                                         :n :none
+                                                         :ne :ignore
+                                                         :w :same
+                                                         :e :none
+                                                         :sw :ignore
+                                                         :s :same
+                                                         :se :ignore}
+                                                 :output {:anchor {:x 0 :y 0}
+                                                          :layers [{:id :layer
+                                                                    :tileset :cave-env
+                                                                    :tiles [[:cart-rail-bend-sw]]}]}
+                                                 :exclusive? true}
+                                                {:id :ring-se
+                                                 :label "Ring SE - None"
+                                                 :terrain :cart-rail
+                                                 :match {:nw :ignore
+                                                         :n :none
+                                                         :ne :ignore
+                                                         :w :none
+                                                         :e :same
+                                                         :sw :ignore
+                                                         :s :same
+                                                         :se :ignore}
+                                                 :output {:anchor {:x 0 :y 0}
+                                                          :layers [{:id :layer
+                                                                    :tileset :cave-env
+                                                                    :tiles [[:cart-rail-bend-se]]}]}
+                                                 :exclusive? true}
+                                                {:id :ring-v
+                                                 :label "Ring V - None"
+                                                 :terrain :cart-rail
+                                                 :match {:nw :ignore
+                                                         :n :same
+                                                         :ne :ignore
+                                                         :w :none
+                                                         :e :none
+                                                         :sw :ignore
+                                                         :s :same
+                                                         :se :ignore}
+                                                 :output {:anchor {:x 0 :y 0}
+                                                          :layers [{:id :layer
+                                                                    :tileset :cave-env
+                                                                    :tiles [[:cart-rail-v-1]]}]}
+                                                 :exclusive? true}
+                                                {:id :ring-h
+                                                 :label "Ring H - None"
+                                                 :terrain :cart-rail
+                                                 :match {:nw :ignore
+                                                         :n :none
+                                                         :ne :ignore
+                                                         :w :same
+                                                         :e :same
+                                                         :sw :ignore
+                                                         :s :none
+                                                         :se :ignore}
+                                                 :output {:anchor {:x 0 :y 0}
+                                                          :layers [{:id :layer
+                                                                    :tileset :cave-env
+                                                                    :tiles [[:cart-rail-h-1]]}]}
+                                                 :exclusive? true}]}]
+                            :layers [{:id :rails
+                                      :data-kind :terrain
+                                      :terrain-set :mine-env-set
+                                      :tiles [[nil nil nil nil nil nil :cart-rail nil nil :cart-rail nil nil nil :cart-rail nil nil]
+                                              [nil :cart-rail :cart-rail :cart-rail nil nil :cart-rail nil nil nil :cart-rail :cart-rail nil :cart-rail :cart-rail nil]
+                                              [nil nil nil nil nil nil :cart-rail nil nil nil :cart-rail nil nil nil nil nil]
+                                              [nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil]
+                                              [nil nil nil :cart-rail nil nil nil nil nil nil nil nil nil nil nil nil]
+                                              [nil :cart-rail :cart-rail nil nil nil :cart-rail nil nil nil :cart-rail nil nil nil nil nil]
+                                              [nil nil :cart-rail nil nil nil :cart-rail :cart-rail nil :cart-rail :cart-rail nil nil nil :cart-rail nil]
+                                              [nil nil nil nil nil :cart-rail nil nil nil nil nil :cart-rail nil :cart-rail :cart-rail :cart-rail]
+                                              [nil :cart-rail :cart-rail nil nil nil nil nil nil nil nil nil nil nil nil nil]]}]}))
+
+  (s/then [render-map]
+    (let [layer (find-first (:layers render-map)
+                            (fn [layer]
+                              (= (:ruleset layer) :mine-env-set-rules)))
+          source-layer (find-first (:layers render-map)
+                                   (fn [layer]
+                                     (and (= (:render-source-layer-id layer) :rails)
+                                          (= (:tileset layer) :cave-env)
+                                          (nil? (:ruleset layer)))))
+          transition-layer (find-first (:layers render-map)
+                                       (fn [layer]
+                                         (= (:tileset layer) :pixils-transition-tiles)))
+          transition-tileset (find-first (:tilesets render-map)
+                                         (fn [tileset]
+                                           (= (:id tileset) :pixils-transition-tiles)))
+          west-stump (get-in transition-layer [:tiles 8 1])
+          west-stump-tile (head (:tiles transition-tileset))]
+      (is (= {:output {:tileset :cave-env
+                       :cells [:cart-rail-h-1 :cart-rail-v-1 :cart-rail-bend-se
+                               :cart-rail-bend-sw :cart-rail-bend-ne :cart-rail-bend-nw
+                               :cart-rail-stop-e :cart-rail-stop-n]}
+              :source-cell nil
+              :transition-cell {:tileset :pixils-transition-tiles
+                                :tile (:id west-stump-tile)}
+              :transition-tile {:overlay {:tile :cart-rail-stop-w}}}
+             {:output {:tileset (:tileset layer)
+                       :cells (for [position [[1 2] [1 6] [1 10] [5 2]
+                                              [6 6] [6 10] [1 14] [6 14]]]
+                                (get-in (:tiles layer) position))}
+              :source-cell (get-in source-layer [:tiles 8 1])
+              :transition-cell west-stump
+              :transition-tile {:overlay (select-keys (:overlay west-stump-tile) [:tile])}})))))
+
+(deftest render-map/uses-terrain-rule-as-for-neighbor-matching
+  (s/when []
+    (projection/render-map {:width 2
+                            :height 1
+                            :tile-size {:w 16 :h 16}
+                            :tilesets [{:id :mine-env
+                                        :tiles [{:id :rail-preview}
+                                                {:id :rail-connected}
+                                                {:id :rail-stump}]}]
+                            :terrain-sets [{:id :mine-env-set
+                                            :tileset :mine-env
+                                            :terrains [{:id :cart-rail
+                                                        :tile :rail-preview}]}]
+                            :rulesets [{:id :rail-rules
+                                        :kind :terrain-stamp
+                                        :terrain-set :mine-env-set
+                                        :source-layer :rails
+                                        :rules [{:id :connected-east
+                                                 :terrain :cart-rail
+                                                 :match {:e :same}
+                                                 :output {:anchor {:x 0 :y 0}
+                                                          :layers [{:id :rail-output
+                                                                    :tileset :mine-env
+                                                                    :tiles [[:rail-connected]]}]}
+                                                 :exclusive? true}
+                                                {:id :stump-east
+                                                 :terrain :cart-rail
+                                                 :match {:e :none}
+                                                 :output {:anchor {:x 0 :y 0}
+                                                          :layers [{:id :rail-output
+                                                                    :tileset :mine-env
+                                                                    :tiles [[:rail-stump]]}]}
+                                                 :exclusive? true}]}]
+                            :layers [{:id :rails
+                                      :data-kind :terrain
+                                      :terrain-set :mine-env-set
+                                      :tiles [[:cart-rail {:terrain-rule/as :cart-rail}]]}]}))
+
+  (s/then [render-map]
+    (let [output-layer (find-first (:layers render-map)
+                                   (fn [layer]
+                                     (= (:ruleset layer) :rail-rules)))
+          source-layer (find-first (:layers render-map)
+                                   (fn [layer]
+                                     (and (= (:render-source-layer-id layer) :rails)
+                                          (nil? (:ruleset layer)))))]
+      (is (= {:output {:tiles [[:rail-connected nil]]}
+              :source-cell nil}
+             {:output (select-keys output-layer [:tiles])
+              :source-cell (get-in source-layer [:tiles 0 1])})))))
+
+(deftest render-map/inserts-dynamic-tile-refs-into-terrain-product-layer
+  (s/when []
+    (projection/render-map (transition-mask-test-tilemap)))
+
+  (s/then [render-map]
+    (let [generated-tileset (find-first (:tilesets render-map)
+                                        (fn [tileset]
+                                          (= (:id tileset) :pixils-transition-tiles)))
+          transition-layer (find-first (:layers render-map)
+                                       (fn [layer]
+                                         (= (:tileset layer) :pixils-transition-tiles)))]
+      (is (= {:tileset {:id :pixils-transition-tiles}
+              :cells [{:tileset :pixils-transition-tiles
+                       :tile (:id (head (:tiles generated-tileset)))}
+                      {:tileset :pixils-transition-tiles
+                       :tile (:id (nth (:tiles generated-tileset) 1))}]}
+             {:tileset (select-keys generated-tileset [:id])
+              :cells [(get-in transition-layer [:tiles 1 1])
+                      (get-in transition-layer [:tiles 1 2])]})))))
+
+(deftest render-map/clears-original-terrain-cells-under-dynamic-refs
+  (s/when []
+    (projection/render-map (transition-mask-test-tilemap)))
+
+  (s/then [render-map]
+    (let [terrain-layer (find-first (:layers render-map)
+                                    (fn [layer]
+                                      (= (:tileset layer) :world)))]
+      (is (= [nil nil nil]
+             (get-in terrain-layer [:tiles 1]))))))
+
+(deftest render-map/builds-distinct-masked-tile-definition
+  (s/when []
+    (projection/render-map (transition-mask-test-tilemap)))
+
+  (s/then [render-map]
+    (let [generated-tile (head (:tiles (find-first (:tilesets render-map)
+                                                   (fn [tileset]
+                                                     (= (:id tileset) :pixils-transition-tiles)))))]
+      (is (= {:type :transition-mask
+              :mask {:mask-set :soft-edge
+                     :mask :north}
+              :properties {:walkable true
+                           :cost 4
+                           :sound :grass
+                           :edge :soft}
+              :base {:tile :grass-fill}
+              :overlay {:tile :water-fill}
+              :mask-source {:tiles [{:tile :mask-north
+                                     :tile-definition {:id :mask-north}}]}}
+             (assoc (select-keys generated-tile [:type :mask :properties])
+                    :base (select-keys (:base generated-tile) [:tile])
+                    :overlay (select-keys (:overlay generated-tile) [:tile])
+                    :mask-source {:tiles (for [source (get-in generated-tile [:mask-source :tiles])]
+                                           (assoc (select-keys source [:tile])
+                                                  :tile-definition (select-keys (:tile-definition source) [:id])))}))))))
+
+(deftest render-map/can-treat-solid-mask-as-opposing
+  (s/when [mask-ref]
+    (projection/render-map (assoc-in (transition-mask-test-tilemap)
+                                     [:rulesets 0 :rules 0 :output :layers 0
+                                      :transition-masks 0 0]
+                                     {:mask-set :soft-edge
+                                      :mask :north
+                                      :polarity :solid-is-opposing})))
+
+  (s/then [render-map]
+    (let [generated-tile (head (:tiles (find-first (:tilesets render-map)
+                                                   (fn [tileset]
+                                                     (= (:id tileset) :pixils-transition-tiles)))))]
+      (is (= {:type :transition-mask
+              :mask {:mask-set :soft-edge
+                     :mask :north
+                     :polarity :solid-is-opposing}
+              :mask-polarity :solid-is-opposing
+              :base {:tile :water-fill}
+              :overlay {:tile :grass-fill}}
+             (assoc (select-keys generated-tile [:type :mask :mask-polarity])
+                    :base (select-keys (:base generated-tile) [:tile])
+                    :overlay (select-keys (:overlay generated-tile) [:tile])))))))
+
+(deftest render-map/keeps-dynamic-refs-when-tile-variants-exist
+  (s/when []
+    (projection/render-map (assoc (transition-mask-test-tilemap)
+                                  :tile-substitution-rules [{:tileset :world
+                                                             :tile :grass-fill
+                                                             :choices [{:tile :grass-variant
+                                                                        :weight 1}]}
+                                                            {:tileset :world
+                                                             :tile :water-fill
+                                                             :choices [{:tile :water-variant
+                                                                        :weight 1}]}])))
+
+  (s/then [render-map]
+    (let [generated-tileset (find-first (:tilesets render-map)
+                                        (fn [tileset]
+                                          (= (:id tileset) :pixils-transition-tiles)))
+          transition-layer (find-first (:layers render-map)
+                                       (fn [layer]
+                                         (= (:tileset layer) :pixils-transition-tiles)))]
+      (is (= {:tileset :pixils-transition-tiles
+              :tile (:id (head (:tiles generated-tileset)))}
+             (get-in transition-layer [:tiles 1 1]))))))
+
+(deftest render-map/applies-terrain-stamp-transition-mask-rules
+  (s/given )
+
+  (s/when []
+    (projection/render-map {:width 3
+                            :height 2
+                            :tile-size {:w 16 :h 16}
+                            :tilesets [{:id :world
+                                        :tiles [{:id :grass-fill
+                                                 :type :color
+                                                 :color {:r 0 :g 200 :b 0}}
+                                                {:id :water-fill
+                                                 :type :color
+                                                 :color {:r 0 :g 0 :b 200}}
+                                                {:id :sand-fill
+                                                 :type :color
+                                                 :color {:r 220 :g 200 :b 120}}
+                                                {:id :mask-north
+                                                 :type :sprite
+                                                 :image :terrain/masks
+                                                 :source {:x 0 :y 0 :w 16 :h 16}}]}]
+                            :mask-sets [{:id :soft-edge
+                                         :mask-size {:w 16 :h 16}
+                                         :masks [{:id :north
+                                                  :source {:type :tile-composition
+                                                           :tileset :world
+                                                           :tiles [{:tile :mask-north
+                                                                    :offset {:x 0 :y 0}}]}}]}]
+                            :terrain-sets [{:id :terrain
+                                            :tileset :world
+                                            :terrains [{:id :grass
+                                                        :tile :grass-fill}
+                                                       {:id :water
+                                                        :tile :water-fill}
+                                                       {:id :sand
+                                                        :tile :sand-fill}]}]
+                            :rulesets [{:id :shore-rules
+                                        :kind :terrain-stamp
+                                        :terrain-set :terrain
+                                        :source-layer :base
+                                        :rules [{:id :grass-north-water
+                                                 :terrain :grass
+                                                 :match {:n :other-terrain}
+                                                 :output {:anchor {:x 0 :y 0}
+                                                          :layers [{:target-layer :visuals
+                                                                    :tileset :world
+                                                                    :tiles [[nil]]
+                                                                    :transition-masks [[{:mask-set :soft-edge
+                                                                                         :mask :north}]]}]}}]}]
+                            :layers [{:id :base
+                                      :data-kind :terrain
+                                      :terrain-set :terrain
+                                      :tiles [[nil :water :sand]
+                                              [nil :grass :grass]]}
+                                     {:id :visuals
+                                      :data-kind :tile-ref
+                                      :tileset :world
+                                      :tiles [[nil nil nil]
+                                              [nil nil nil]]}]}))
+
+  (s/then [render-map]
+    (let [generated-tileset (head (:tilesets render-map))
+          generated-tiles (:tiles generated-tileset)
+          generated-tile (head generated-tiles)]
+      (is (= {:layers [{:id :base/world
+                        :tiles [[nil :water-fill :sand-fill]
+                                [nil nil nil]]}
+                       {:id :base/pixils-transition-tiles
+                        :tiles [[nil nil nil]
+                                [nil {:tileset :pixils-transition-tiles
+                                      :tile (:id generated-tile)}
+                                 {:tileset :pixils-transition-tiles
+                                  :tile (:id (nth generated-tiles 1))}]]}
+                       {:id :visuals
+                        :tiles [[nil nil nil]
+                                [nil nil nil]]}]
+              :tileset {:id :pixils-transition-tiles
+                        :overlays [:water-fill :sand-fill]
+                        :first-tile {:type :transition-mask
+                                     :mask {:mask-set :soft-edge
+                                            :mask :north}
+                                     :base {:tile :grass-fill}
+                                     :overlay {:tile :water-fill}
+                                     :mask-source {:tiles [{:tile :mask-north
+                                                            :tile-definition {:id :mask-north}}]}}}}
+             {:layers (for [layer (:layers render-map)]
+                        (select-keys layer [:id :tiles]))
+              :tileset {:id (:id generated-tileset)
+                        :overlays (for [tile generated-tiles]
+                                    (get-in tile [:overlay :tile]))
+                        :first-tile (assoc (select-keys generated-tile [:type :mask])
+                                           :base (select-keys (:base generated-tile) [:tile])
+                                           :overlay (select-keys (:overlay generated-tile) [:tile])
+                                           :mask-source {:tiles (for [source (get-in generated-tile [:mask-source :tiles])]
+                                                                  (assoc (select-keys source [:tile])
+                                                                         :tile-definition (select-keys (:tile-definition source) [:id])))})}})))))
+
+(deftest render-map/applies-terrain-stamp-transition-overlay-rules
+  (s/when []
+    (projection/render-map {:width 2
+                            :height 2
+                            :tile-size {:w 16 :h 16}
+                            :tilesets [{:id :world
+                                        :tiles [{:id :grass-fill}
+                                                {:id :mountain-fill
+                                                 :properties {:blocked true
+                                                              :cost 9
+                                                              :source :mountain}}
+                                                {:id :mountain-nw-overlay
+                                                 :properties {:cost 2
+                                                              :edge :corner}}]}]
+                            :terrain-sets [{:id :terrain
+                                            :tileset :world
+                                            :terrains [{:id :grass
+                                                        :tile :grass-fill}
+                                                       {:id :mountain
+                                                        :tile :mountain-fill}]}]
+                            :rulesets [{:id :mountain-rules
+                                        :kind :terrain-stamp
+                                        :terrain-set :terrain
+                                        :source-layer :base
+                                        :rules [{:id :mountain-north-grass
+                                                 :terrain :mountain
+                                                 :match {:n :other-terrain}
+                                                 :output {:anchor {:x 0 :y 0}
+                                                          :layers [{:target-layer :visuals
+                                                                    :tileset :world
+                                                                    :tiles [[nil]]
+                                                                    :transition-overlays [[:mountain-nw-overlay]]}]}}]}]
+                            :layers [{:id :base
+                                      :data-kind :terrain
+                                      :terrain-set :terrain
+                                      :tiles [[:grass :grass]
+                                              [:mountain :mountain]]}
+                                     {:id :visuals
+                                      :data-kind :tile-ref
+                                      :tileset :world
+                                      :tiles [[nil nil]
+                                              [nil nil]]}]}))
+
+  (s/then [render-map]
+    (let [generated-tileset (head (:tilesets render-map))
+          generated-tile (head (:tiles generated-tileset))
+          transition-layer (find-first (:layers render-map)
+                                       (fn [layer]
+                                         (= (:tileset layer) :pixils-transition-tiles)))
+          terrain-layer (find-first (:layers render-map)
+                                    (fn [layer]
+                                      (= (:tileset layer) :world)))]
+      (is (= {:tileset {:id :pixils-transition-tiles}
+              :tile {:type :transition-overlay
+                     :properties {:blocked true
+                                  :cost 2
+                                  :source :mountain
+                                  :edge :corner}
+                     :base {:tile :grass-fill
+                            :tile-definition {:id :grass-fill}}
+                     :overlay {:tile :mountain-nw-overlay
+                               :tile-definition {:id :mountain-nw-overlay}}}
+              :transition-cell {:tileset :pixils-transition-tiles
+                                :tile (:id generated-tile)}
+              :source-cell nil}
+             {:tileset (select-keys generated-tileset [:id])
+              :tile (assoc (select-keys generated-tile [:type :properties])
+                           :base (assoc (select-keys (:base generated-tile) [:tile])
+                                        :tile-definition (select-keys (get-in generated-tile [:base :tile-definition]) [:id]))
+                           :overlay (assoc (select-keys (:overlay generated-tile) [:tile])
+                                           :tile-definition (select-keys (get-in generated-tile [:overlay :tile-definition]) [:id])))
+              :transition-cell (get-in transition-layer [:tiles 1 0])
+              :source-cell (get-in terrain-layer [:tiles 1 0])})))))
+
+(deftest render-map/keeps-source-for-unresolved-stamp-output-tile
+  (s/when []
+    (projection/render-map {:width 3
+                            :height 3
+                            :tilesets [{:id :world
+                                        :tiles [{:id :cave-fill}]}]
+                            :terrain-sets [{:id :terrain
+                                            :tileset :world
+                                            :terrains [{:id :cave-wall
+                                                        :tile :cave-fill}]}]
+                            :rulesets [{:id :cave-rules
+                                        :kind :terrain-stamp
+                                        :terrain-set :terrain
+                                        :source-layer :base
+                                        :rules [{:id :solid-cave
+                                                 :terrain :cave-wall
+                                                 :match {:n :same
+                                                         :e :same
+                                                         :s :same
+                                                         :w :same}
+                                                 :output {:anchor {:x 0 :y 0}
+                                                          :layers [{:tileset :world
+                                                                    :tiles [[:missing-cave-tile]]}]}}]}]
+                            :layers [{:id :base
+                                      :data-kind :terrain
+                                      :terrain-set :terrain
+                                      :tiles [[:cave-wall :cave-wall :cave-wall]
+                                              [:cave-wall :cave-wall :cave-wall]
+                                              [:cave-wall :cave-wall :cave-wall]]}]}))
+
+  (s/then [render-map]
+    (is (= [{:id :base
+             :tiles [[:cave-fill :cave-fill :cave-fill]
+                     [:cave-fill :cave-fill :cave-fill]
+                     [:cave-fill :cave-fill :cave-fill]]}
+            {:id (keyword "base/cave-rules/world")
+             :tiles [[nil nil nil]
+                     [nil :missing-cave-tile nil]
+                     [nil nil nil]]}]
+           (for [layer (:layers render-map)]
+             (select-keys layer [:id :tiles]))))))
+
+(deftest render-map/respects-tilemap-show-terrain-rules-flag
+  (s/when []
+    (projection/render-map {:width 3
+                            :height 2
+                            :show-terrain-rules? false
+                            :terrain-sets [{:id :terrain
+                                            :tileset :world
+                                            :terrains [{:id :grass
+                                                        :tile :grass-fill}
+                                                       {:id :water
+                                                        :tile :water-fill}]}]
+                            :rulesets [{:id :shore-rules
+                                        :kind :terrain-stamp
+                                        :terrain-set :terrain
+                                        :source-layer :base
+                                        :rules [{:id :grass-north-water
+                                                 :terrain :grass
+                                                 :match {:n {:terrain :water}}
+                                                 :output {:anchor {:x 1 :y 1}
+                                                          :layers [{:target-layer :visuals
+                                                                    :tileset :world
+                                                                    :tiles [[nil nil nil]
+                                                                            [nil :shore-n nil]
+                                                                            [nil nil nil]]}]}}]}]
+                            :layers [{:id :base
+                                      :data-kind :terrain
+                                      :terrain-set :terrain
+                                      :tiles [[nil :water nil]
+                                              [nil :grass nil]]}
+                                     {:id :visuals
+                                      :data-kind :tile-ref
+                                      :tileset :world
+                                      :tiles [[nil nil nil]
+                                              [nil nil nil]]}]}))
+
+  (s/then [render-map]
+    (is (= [{:id :base
+             :tiles [[nil :water-fill nil]
+                     [nil :grass-fill nil]]}
+            {:id :visuals
+             :tiles [[nil nil nil]
+                     [nil nil nil]]}]
+           (for [layer (:layers render-map)]
+             (select-keys layer [:id :tiles]))))))
+
+(deftest render-map/applies-stable-weighted-tile-substitution-rules
+  (s/when []
+    (projection/render-map {:width 5
+                            :height 1
+                            :tile-substitution-rules [{:tileset :world
+                                                       :tile :floor
+                                                       :algorithm :weighted-random
+                                                       :seed 7
+                                                       :choices [{:tile :floor
+                                                                  :weight 4}
+                                                                 {:tile :floor-crack
+                                                                  :weight 1}]}]
+                            :layers [{:id :base
+                                      :tileset :world
+                                      :tiles [[:floor :floor :floor :floor :floor]]}]}))
+
+  (s/then [render-map]
     (is (= [[:floor :floor :floor-crack :floor :floor-crack]]
            (-> render-map :layers (nth 0) :tiles)))))
 
-(deftest render-map-ignores-unknown-tile-substitution-algorithms
-  (let [render-map (projection/render-map
-                    {:width 1
-                     :height 1
-                     :tile-substitution-rules [{:tileset :world
-                                                :tile :floor
-                                                :algorithm :unknown
-                                                :choices [{:tile :floor-crack
-                                                           :weight 1}]}]
-                     :layers [{:id :base
-                               :tileset :world
-                               :tiles [[:floor]]}]})]
+(deftest render-map/ignores-unknown-tile-substitution-algorithms
+  (s/when []
+    (projection/render-map {:width 1
+                            :height 1
+                            :tile-substitution-rules [{:tileset :world
+                                                       :tile :floor
+                                                       :algorithm :unknown
+                                                       :choices [{:tile :floor-crack
+                                                                  :weight 1}]}]
+                            :layers [{:id :base
+                                      :tileset :world
+                                      :tiles [[:floor]]}]}))
+
+  (s/then [render-map]
     (is (= [[:floor]]
            (-> render-map :layers (nth 0) :tiles)))))
 
-(deftest render-map-mixes-equal-weight-substitutions-by-position
-  (let [render-map (projection/render-map
-                    {:width 9
-                     :height 1
-                     :tile-substitution-rules [{:tileset :world
-                                                :tile :floor
-                                                :seed 0
-                                                :choices [{:tile :floor-a
-                                                           :weight 1}
-                                                          {:tile :floor-b
-                                                           :weight 1}
-                                                          {:tile :floor-c
-                                                           :weight 1}]}]
-                     :layers [{:id :base
-                               :tileset :world
-                               :tiles [[:floor :floor :floor
-                                        :floor :floor :floor
-                                        :floor :floor :floor]]}]})]
+(deftest render-map/mixes-equal-weight-substitutions-by-position
+  (s/when []
+    (projection/render-map {:width 9
+                            :height 1
+                            :tile-substitution-rules [{:tileset :world
+                                                       :tile :floor
+                                                       :seed 0
+                                                       :choices [{:tile :floor-a
+                                                                  :weight 1}
+                                                                 {:tile :floor-b
+                                                                  :weight 1}
+                                                                 {:tile :floor-c
+                                                                  :weight 1}]}]
+                            :layers [{:id :base
+                                      :tileset :world
+                                      :tiles [[:floor :floor :floor
+                                               :floor :floor :floor
+                                               :floor :floor :floor]]}]}))
+
+  (s/then [render-map]
     (is (= [[:floor-b :floor-c :floor-c
              :floor-a :floor-c :floor-c
              :floor-a :floor-c :floor-c]]
-           (-> render-map :layers (nth 0) :tiles)))
-    (is (not= [[:floor-a :floor-b :floor-c
-                :floor-a :floor-b :floor-c
-                :floor-a :floor-b :floor-c]]
-              (-> render-map :layers (nth 0) :tiles)))))
+           (-> render-map :layers (nth 0) :tiles)))))
 
-(deftest render-map-applies-tile-substitution-rules-after-terrain
-  (let [render-map (projection/render-map
-                    {:width 1
-                     :height 1
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :grass
-                                                 :tile :floor}]}]
-                     :tile-substitution-rules [{:tileset :world
-                                                :tile :floor
-                                                :seed 0
-                                                :choices [{:tile :floor-crack
-                                                           :weight 1}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[:grass]]}]})]
+(deftest render-map/applies-tile-substitution-rules-after-terrain
+  (s/when []
+    (projection/render-map {:width 1
+                            :height 1
+                            :terrain-sets [{:id :terrain
+                                            :tileset :world
+                                            :terrains [{:id :grass
+                                                        :tile :floor}]}]
+                            :tile-substitution-rules [{:tileset :world
+                                                       :tile :floor
+                                                       :seed 0
+                                                       :choices [{:tile :floor-crack
+                                                                  :weight 1}]}]
+                            :layers [{:id :base
+                                      :data-kind :terrain
+                                      :terrain-set :terrain
+                                      :tiles [[:grass]]}]}))
+
+  (s/then [render-map]
     (is (= :floor-crack
            (get-in render-map [:layers 0 :tiles 0 0])))))
 
-(deftest render-map-applies-tile-defined-substitutions-after-terrain
-  (let [render-map (projection/render-map
-                    {:width 1
-                     :height 1
-                     :tilesets [{:id :world
-                                 :tiles [{:id :floor
-                                          :substitution
-                                          {:seed 0
-                                           :choices [{:tile :floor-crack
-                                                      :weight 1}]}}
-                                         {:id :floor-crack}]}]
-                     :terrain-sets [{:id :terrain
-                                     :tileset :world
-                                     :terrains [{:id :grass
-                                                 :tile :floor}]}]
-                     :layers [{:id :base
-                               :data-kind :terrain
-                               :terrain-set :terrain
-                               :tiles [[:grass]]}]})]
+(deftest render-map/applies-tile-defined-substitutions-after-terrain
+  (s/when []
+    (projection/render-map {:width 1
+                            :height 1
+                            :tilesets [{:id :world
+                                        :tiles [{:id :floor
+                                                 :substitution {:seed 0
+                                                                :choices [{:tile :floor-crack
+                                                                           :weight 1}]}}
+                                                {:id :floor-crack}]}]
+                            :terrain-sets [{:id :terrain
+                                            :tileset :world
+                                            :terrains [{:id :grass
+                                                        :tile :floor}]}]
+                            :layers [{:id :base
+                                      :data-kind :terrain
+                                      :terrain-set :terrain
+                                      :tiles [[:grass]]}]}))
+
+  (s/then [render-map]
     (is (= :floor-crack
            (get-in render-map [:layers 0 :tiles 0 0])))))
 
-(deftest render-map-scopes-tile-substitution-rules-by-tileset
-  (let [render-map (projection/render-map
-                    {:width 1
-                     :height 1
-                     :tile-substitution-rules [{:tileset :world
-                                                :tile :floor
-                                                :seed 0
-                                                :choices [{:tile :floor-crack
-                                                           :weight 1}]}]
-                     :layers [{:id :world-base
-                               :tileset :world
-                               :tiles [[:floor]]}
-                              {:id :ui-base
-                               :tileset :ui
-                               :tiles [[:floor]]}]})]
-    (is (= :floor-crack
-           (get-in render-map [:layers 0 :tiles 0 0])))
-    (is (= :floor
-           (get-in render-map [:layers 1 :tiles 0 0])))))
+(deftest render-map/scopes-tile-substitution-rules-by-tileset
+  (s/when []
+    (projection/render-map {:width 1
+                            :height 1
+                            :tile-substitution-rules [{:tileset :world
+                                                       :tile :floor
+                                                       :seed 0
+                                                       :choices [{:tile :floor-crack
+                                                                  :weight 1}]}]
+                            :layers [{:id :world-base
+                                      :tileset :world
+                                      :tiles [[:floor]]}
+                                     {:id :ui-base
+                                      :tileset :ui
+                                      :tiles [[:floor]]}]}))
 
-(deftest render-rect-uses-source-coordinates-for-tile-substitutions
-  (let [tilemap {:width 4
-                 :height 2
-                 :tile-substitution-rules [{:tileset :world
-                                            :tile :floor
-                                            :seed 7
-                                            :choices [{:tile :floor
-                                                       :weight 4}
-                                                      {:tile :floor-crack
-                                                       :weight 1}]}]
-                 :layers [{:id :base
-                           :tileset :world
-                           :tiles [[:floor :floor :floor :floor]
-                                   [:floor :floor :floor :floor]]}]}
-        full (projection/render-map tilemap)
-        rect (projection/render-rect tilemap
-                                                  {:x 1 :y 1 :w 2 :h 1})]
+  (s/then [render-map]
+    (is (= [{:id :world-base
+             :tileset :world
+             :tiles [[:floor-crack]]}
+            {:id :ui-base
+             :tileset :ui
+             :tiles [[:floor]]}]
+           (for [layer (:layers render-map)]
+             (select-keys layer [:id :tileset :tiles]))))))
+
+
+
+;; pixils.tilemap.projection/render-rect
+
+(deftest render-rect/crops-tile-ref-layers
+  (s/when []
+    (projection/render-rect {:width 4
+                             :height 3
+                             :tile-size 16
+                             :layers [{:id :base
+                                       :tileset :game
+                                       :tiles [[:a :b :c :d]
+                                               [:e :f :g :h]
+                                               [:i :j :k :l]]}]}
+                            {:x 1 :y 1 :w 2 :h 2}))
+
+  (s/then [render-map]
+    (is (= {:width 2
+            :height 2
+            :origin {:x 1 :y 1}
+            :source-rect {:x 1 :y 1 :w 2 :h 2}
+            :layers [{:tiles [[:f :g]
+                              [:j :k]]}]}
+           (assoc (select-keys render-map [:width :height :origin :source-rect])
+                  :layers (for [layer (:layers render-map)]
+                            (select-keys layer [:tiles])))))))
+
+(deftest render-rect/converts-only-cropped-terrain-cells
+  (s/when []
+    (projection/render-rect {:width 4
+                             :height 3
+                             :terrain-sets [{:id :terrain
+                                             :tileset :world
+                                             :terrains [{:id :grass
+                                                         :tile :grass-tile}
+                                                        {:id :water
+                                                         :tile :water-tile}]}]
+                             :layers [{:id :base
+                                       :data-kind :terrain
+                                       :terrain-set :terrain
+                                       :tiles [[:grass :grass :grass :grass]
+                                               [:grass :water nil :grass]
+                                               [:grass nil :water :grass]]}]}
+                            {:x 1 :y 1 :w 2 :h 2}))
+
+  (s/then [render-map]
+    (is (= [{:tileset :world
+             :render-source-layer-id :base
+             :render-source-rect {:x 1 :y 1 :w 2 :h 2}
+             :tiles [[:water-tile nil]
+                     [nil :water-tile]]}]
+           (for [layer (:layers render-map)]
+             (select-keys layer [:tileset :render-source-layer-id
+                                 :render-source-rect
+                                 :tiles]))))))
+
+(deftest render-rect/splits-by-preview-tileset-inside-rect
+  (s/when []
+    (projection/render-rect {:width 4
+                             :height 2
+                             :terrain-sets [{:id :terrain
+                                             :tileset :world
+                                             :terrains [{:id :grass
+                                                         :tile :grass-tile}
+                                                        {:id :water
+                                                         :tileset :effects
+                                                         :tile :water-tile}]}]
+                             :layers [{:id :base
+                                       :data-kind :terrain
+                                       :terrain-set :terrain
+                                       :tiles [[:grass :water :grass :grass]
+                                               [:water :grass :water :grass]]}]}
+                            {:x 0 :y 0 :w 2 :h 2}))
+
+  (s/then [render-map]
+    (is (= [{:id :base/world
+             :tiles [[:grass-tile nil]
+                     [nil :grass-tile]]}
+            {:id :base/effects
+             :tiles [[nil :water-tile]
+                     [:water-tile nil]]}]
+           (for [layer (:layers render-map)]
+             (select-keys layer [:id :tiles]))))))
+
+(deftest render-rect/emits-empty-split-layers-to-clear-stale-tiles
+  (s/when []
+    (projection/render-rect {:width 2
+                             :height 1
+                             :terrain-sets [{:id :terrain
+                                             :tileset :world
+                                             :terrains [{:id :grass
+                                                         :tile :grass-tile}
+                                                        {:id :water
+                                                         :tileset :effects
+                                                         :tile :water-tile}]}]
+                             :layers [{:id :base
+                                       :data-kind :terrain
+                                       :terrain-set :terrain
+                                       :tiles [[nil nil]]}]}
+                            {:x 0 :y 0 :w 2 :h 1}))
+
+  (s/then [render-map]
+    (is (= [{:id :base/world
+             :tiles [[nil nil]]}
+            {:id :base/effects
+             :tiles [[nil nil]]}]
+           (for [layer (:layers render-map)]
+             (select-keys layer [:id :tiles]))))))
+
+(deftest render-rect/applies-terrain-stamp-transition-mask-rules
+  (s/when []
+    (projection/render-rect {:width 3
+                             :height 2
+                             :tile-size {:w 16 :h 16}
+                             :tilesets [{:id :world
+                                         :tiles [{:id :grass-fill}
+                                                 {:id :water-fill}
+                                                 {:id :sand-fill}
+                                                 {:id :mask-north
+                                                  :type :sprite
+                                                  :image :terrain/masks
+                                                  :source {:x 0 :y 0 :w 16 :h 16}}]}]
+                             :mask-sets [{:id :soft-edge
+                                          :mask-size {:w 16 :h 16}
+                                          :masks [{:id :north
+                                                   :source {:type :tile-composition
+                                                            :tileset :world
+                                                            :tiles [{:tile :mask-north
+                                                                     :offset {:x 0 :y 0}}]}}]}]
+                             :terrain-sets [{:id :terrain
+                                             :tileset :world
+                                             :terrains [{:id :grass
+                                                         :tile :grass-fill}
+                                                        {:id :water
+                                                         :tile :water-fill}
+                                                        {:id :sand
+                                                         :tile :sand-fill}]}]
+                             :rulesets [{:id :shore-rules
+                                         :kind :terrain-stamp
+                                         :terrain-set :terrain
+                                         :source-layer :base
+                                         :rules [{:id :grass-north-water
+                                                  :terrain :grass
+                                                  :match {:n :other-terrain}
+                                                  :output {:anchor {:x 0 :y 0}
+                                                           :layers [{:target-layer :visuals
+                                                                     :tileset :world
+                                                                     :tiles [[nil]]
+                                                                     :transition-masks [[{:mask-set :soft-edge
+                                                                                          :mask :north}]]}]}}]}]
+                             :layers [{:id :base
+                                       :data-kind :terrain
+                                       :terrain-set :terrain
+                                       :tiles [[nil :water :sand]
+                                               [nil :grass :grass]]}
+                                      {:id :visuals
+                                       :data-kind :tile-ref
+                                       :tileset :world
+                                       :tiles [[nil nil nil]
+                                               [nil nil nil]]}]}
+                            {:x 1 :y 1 :w 2 :h 1}))
+
+  (s/then [render-map]
+    (let [generated-tileset (head (:tilesets render-map))
+          generated-tiles (:tiles generated-tileset)
+          transition-layer (find-first (:layers render-map)
+                                       (fn [layer]
+                                         (= (:tileset layer) :pixils-transition-tiles)))]
+      (is (= {:source-rect {:x 1 :y 1 :w 2 :h 1}
+              :transition-layer {:tiles [[{:tileset :pixils-transition-tiles
+                                           :tile (:id (head generated-tiles))}
+                                          {:tileset :pixils-transition-tiles
+                                           :tile (:id (nth generated-tiles 1))}]]}
+              :tileset {:id :pixils-transition-tiles
+                        :overlays [:water-fill :sand-fill]}}
+             {:source-rect (:source-rect render-map)
+              :transition-layer (select-keys transition-layer [:tiles])
+              :tileset {:id (:id generated-tileset)
+                        :overlays (for [tile generated-tiles]
+                                    (get-in tile [:overlay :tile]))}})))))
+
+(deftest render-rect/applies-terrain-stamp-rules-inside-rect
+  (s/when []
+    (projection/render-rect {:width 3
+                             :height 2
+                             :terrain-sets [{:id :terrain
+                                             :tileset :world
+                                             :terrains [{:id :grass
+                                                         :tile :grass-fill}
+                                                        {:id :water
+                                                         :tile :water-fill}]}]
+                             :rulesets [{:id :shore-rules
+                                         :kind :terrain-stamp
+                                         :terrain-set :terrain
+                                         :source-layer :base
+                                         :rules [{:id :grass-north-water
+                                                  :terrain :grass
+                                                  :match {:n {:terrain :water}}
+                                                  :output {:anchor {:x 1 :y 1}
+                                                           :layers [{:target-layer :visuals
+                                                                     :tileset :world
+                                                                     :tiles [[nil nil nil]
+                                                                             [nil :shore-n nil]
+                                                                             [nil nil nil]]}]}}]}]
+                             :layers [{:id :base
+                                       :data-kind :terrain
+                                       :terrain-set :terrain
+                                       :tiles [[nil :water nil]
+                                               [nil :grass nil]]}
+                                      {:id :visuals
+                                       :data-kind :tile-ref
+                                       :tileset :world
+                                       :tiles [[nil nil nil]
+                                               [nil nil nil]]}]}
+                            {:x 0 :y 0 :w 3 :h 2}))
+
+  (s/then [render-map]
+    (is (= {:source-rect {:x 0 :y 0 :w 3 :h 2}
+            :layers [{:id :base
+                      :tiles [[nil :water-fill nil]
+                              [nil nil nil]]}
+                     {:id :visuals
+                      :tiles [[nil nil nil]
+                              [nil :shore-n nil]]}
+                     {:id :visuals
+                      :tiles [[nil nil nil]
+                              [nil nil nil]]}]}
+           (assoc (select-keys render-map [:source-rect])
+                  :layers (for [layer (:layers render-map)]
+                            (select-keys layer [:id :tiles])))))))
+
+(deftest render-rect/keeps-source-for-unresolved-stamp-output-tile
+  (s/when []
+    (projection/render-rect {:width 3
+                             :height 3
+                             :tilesets [{:id :world
+                                         :tiles [{:id :cave-fill}]}]
+                             :terrain-sets [{:id :terrain
+                                             :tileset :world
+                                             :terrains [{:id :cave-wall
+                                                         :tile :cave-fill}]}]
+                             :rulesets [{:id :cave-rules
+                                         :kind :terrain-stamp
+                                         :terrain-set :terrain
+                                         :source-layer :base
+                                         :rules [{:id :solid-cave
+                                                  :terrain :cave-wall
+                                                  :match {:n :same
+                                                          :e :same
+                                                          :s :same
+                                                          :w :same}
+                                                  :output {:anchor {:x 0 :y 0}
+                                                           :layers [{:tileset :world
+                                                                     :tiles [[:missing-cave-tile]]}]}}]}]
+                             :layers [{:id :base
+                                       :data-kind :terrain
+                                       :terrain-set :terrain
+                                       :tiles [[:cave-wall :cave-wall :cave-wall]
+                                               [:cave-wall :cave-wall :cave-wall]
+                                               [:cave-wall :cave-wall :cave-wall]]}]}
+                            {:x 0 :y 0 :w 3 :h 3}))
+
+  (s/then [render-map]
+    (is (= [{:id :base
+             :tiles [[:cave-fill :cave-fill :cave-fill]
+                     [:cave-fill :cave-fill :cave-fill]
+                     [:cave-fill :cave-fill :cave-fill]]}
+            {:id (keyword "base/cave-rules/world")
+             :tiles [[nil nil nil]
+                     [nil :missing-cave-tile nil]
+                     [nil nil nil]]}]
+           (for [layer (:layers render-map)]
+             (select-keys layer [:id :tiles]))))))
+
+(deftest render-rect/respects-tilemap-show-terrain-rules-flag
+  (s/when []
+    (projection/render-rect {:width 3
+                             :height 2
+                             :show-terrain-rules? false
+                             :terrain-sets [{:id :terrain
+                                             :tileset :world
+                                             :terrains [{:id :grass
+                                                         :tile :grass-fill}
+                                                        {:id :water
+                                                         :tile :water-fill}]}]
+                             :rulesets [{:id :shore-rules
+                                         :kind :terrain-stamp
+                                         :terrain-set :terrain
+                                         :source-layer :base
+                                         :rules [{:id :grass-north-water
+                                                  :terrain :grass
+                                                  :match {:n {:terrain :water}}
+                                                  :output {:anchor {:x 1 :y 1}
+                                                           :layers [{:target-layer :visuals
+                                                                     :tileset :world
+                                                                     :tiles [[nil nil nil]
+                                                                             [nil :shore-n nil]
+                                                                             [nil nil nil]]}]}}]}]
+                             :layers [{:id :base
+                                       :data-kind :terrain
+                                       :terrain-set :terrain
+                                       :tiles [[nil :water nil]
+                                               [nil :grass nil]]}
+                                      {:id :visuals
+                                       :data-kind :tile-ref
+                                       :tileset :world
+                                       :tiles [[nil nil nil]
+                                               [nil nil nil]]}]}
+                            {:x 0 :y 0 :w 3 :h 2}))
+
+  (s/then [render-map]
+    (is (= [{:id :base
+             :tiles [[nil :water-fill nil]
+                     [nil :grass-fill nil]]}
+            {:id :visuals
+             :tiles [[nil nil nil]
+                     [nil nil nil]]}]
+           (for [layer (:layers render-map)]
+             (select-keys layer [:id :tiles]))))))
+
+(deftest render-rect/keeps-targetless-stamp-layer-id-stable
+  (s/when []
+    (projection/render-rect {:width 3
+                             :height 2
+                             :terrain-sets [{:id :terrain
+                                             :tileset :world
+                                             :terrains [{:id :grass
+                                                         :tile :grass-fill}
+                                                        {:id :water
+                                                         :tile :water-fill}]}]
+                             :rulesets [{:id :shore-rules
+                                         :kind :terrain-stamp
+                                         :terrain-set :terrain
+                                         :source-layer :base
+                                         :rules [{:id :grass-north-water
+                                                  :terrain :grass
+                                                  :match {:n {:terrain :water}}
+                                                  :output {:anchor {:x 1 :y 1}
+                                                           :layers [{:id :layer
+                                                                     :tileset :world
+                                                                     :tiles [[nil nil nil]
+                                                                             [nil :shore-n nil]
+                                                                             [nil nil nil]]}]}}]}]
+                             :layers [{:id :base
+                                       :data-kind :terrain
+                                       :terrain-set :terrain
+                                       :tiles [[nil :water nil]
+                                               [nil :grass nil]]}]}
+                            {:x 0 :y 0 :w 3 :h 2}))
+
+  (s/then [render-map]
+    (is (= [{:id :base
+             :tiles [[nil :water-fill nil]
+                     [nil nil nil]]}
+            {:id (keyword "base/shore-rules/layer")
+             :tiles [[nil nil nil]
+                     [nil :shore-n nil]]}]
+           (for [layer (:layers render-map)]
+             (select-keys layer [:id :tiles]))))))
+
+(deftest render-rect/clamps-to-map-bounds
+  (s/when []
+    (projection/render-rect {:width 3
+                             :height 2
+                             :layers [{:id :base
+                                       :tileset :game
+                                       :tiles [[:a :b :c]
+                                               [:d :e :f]]}]}
+                            {:x 2 :y 1 :w 4 :h 4}))
+
+  (s/then [render-map]
+    (is (= {:width 1
+            :height 1
+            :origin {:x 2 :y 1}
+            :layers [{:tiles [[:f]]}]}
+           (assoc (select-keys render-map [:width :height :origin])
+                  :layers (for [layer (:layers render-map)]
+                            (select-keys layer [:tiles])))))))
+
+(deftest render-rect/uses-source-coordinates-for-tile-substitutions
+  (s/given {:width 4
+            :height 2
+            :tile-substitution-rules [{:tileset :world
+                                       :tile :floor
+                                       :seed 7
+                                       :choices [{:tile :floor
+                                                  :weight 4}
+                                                 {:tile :floor-crack
+                                                  :weight 1}]}]
+            :layers [{:id :base
+                      :tileset :world
+                      :tiles [[:floor :floor :floor :floor]
+                              [:floor :floor :floor :floor]]}]})
+
+  (s/when [tilemap]
+    {:full (projection/render-map tilemap)
+     :rect (projection/render-rect tilemap
+                                   {:x 1 :y 1 :w 2 :h 1})})
+
+  (s/then [{:keys [full rect]}]
     (is (= [[(get-in full [:layers 0 :tiles 1 1])
              (get-in full [:layers 0 :tiles 1 2])]]
            (-> rect :layers (nth 0) :tiles)))))
+
+
+
+;; pixils.tilemap.projection/transition-tile-definition
+
+(deftest transition-tile-definition/supports-explicit-preview-terrains
+  (s/when []
+    (projection/transition-tile-definition {:tilemap (transition-mask-test-tilemap)
+                                            :source-layer nil
+                                            :ruleset {:terrain-set :terrain}
+                                            :rule {:terrain :grass
+                                                   :match {:n {:terrain :water}}}
+                                            :mask {:mask-set :soft-edge
+                                                   :mask :north}
+                                            :source-position {:x 0 :y 0}}))
+
+  (s/then [tile]
+    (is (= {:type :transition-mask
+            :properties {:walkable true
+                         :cost 4
+                         :sound :grass
+                         :edge :soft}
+            :base {:tile :grass-fill}
+            :overlay {:tile :water-fill}
+            :mask-source {:tiles [{:tile-definition {:id :mask-north}}]}}
+           (assoc (select-keys tile [:type :properties])
+                  :base (select-keys (:base tile) [:tile])
+                  :overlay (select-keys (:overlay tile) [:tile])
+                  :mask-source {:tiles (for [source (get-in tile [:mask-source :tiles])]
+                                         {:tile-definition (select-keys (:tile-definition source) [:id])})})))))
+
+
+
+;; pixils.tilemap.projection/transition-mask-diagnostics
+
+(deftest transition-mask-diagnostics/report-matching-generated-entries
+  (s/when []
+    (projection/transition-mask-diagnostics (transition-mask-test-tilemap)))
+
+  (s/then [diagnostics]
+    (let [entry (head (:entries diagnostics))]
+      (is (= {:has-transition-mask-rules? true
+              :matched-transition-entries 2
+              :generated-transition-entries 2
+              :failed-transition-entries 0
+              :warning-transition-entries 0
+              :entries [{:source-layer :base
+                         :ruleset :shore-rules
+                         :rule :grass-north-water
+                         :x 1
+                         :y 1
+                         :mask {:mask-set :soft-edge
+                                :mask :north}
+                         :generated? true
+                         :reasons []
+                         :generated-tile {:tileset :pixils-transition-tiles}}]}
+             (assoc (select-keys diagnostics [:has-transition-mask-rules?
+                                              :matched-transition-entries :generated-transition-entries
+                                              :failed-transition-entries :warning-transition-entries])
+                    :entries [(-> entry
+                                  (dissoc :generated-tile)
+                                  (assoc :generated-tile (select-keys (:generated-tile entry) [:tileset])))]))))))
+
+(deftest transition-mask-diagnostics/report-when-rules-do-not-match
+  (s/when []
+    (projection/transition-mask-diagnostics (assoc-in (transition-mask-test-tilemap)
+                                                      [:layers 0 :tiles]
+                                                      [[:water :water :sand]
+                                                       [:water :water :sand]])))
+
+  (s/then [diagnostics]
+    (is (= {:has-transition-mask-rules? true
+            :matched-transition-entries 0
+            :generated-transition-entries 0}
+           (select-keys diagnostics [:has-transition-mask-rules?
+                                     :matched-transition-entries :generated-transition-entries])))))
+
+(deftest transition-mask-diagnostics/report-missing-mask-references
+  (s/when []
+    (projection/transition-mask-diagnostics (assoc-in (transition-mask-test-tilemap)
+                                                      [:rulesets 0 :rules 0 :output :layers 0
+                                                       :transition-masks 0 0]
+                                                      {:mask-set :missing
+                                                       :mask :north})))
+
+  (s/then [diagnostics]
+    (let [entry (head (:entries diagnostics))]
+      (is (= {:matched-transition-entries 2
+              :generated-transition-entries 0
+              :failed-transition-entries 2
+              :entries [{:generated? false
+                         :reasons [:missing-mask-definition :missing-mask-source]}]}
+             (assoc (select-keys diagnostics [:matched-transition-entries
+                                              :generated-transition-entries :failed-transition-entries])
+                    :entries [(select-keys entry [:generated? :reasons])]))))))

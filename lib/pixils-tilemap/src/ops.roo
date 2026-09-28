@@ -1,14 +1,11 @@
 (ns pixils.tilemap.ops
-  (:require [pixils.tilemap.ops-impl :as ops-impl]))
+  (:require [pixils.tilemap.query :as query]))
 
 (defun find-layer-cells [tilemap opts]
-  (ops-impl/find-layer-cells tilemap (or opts {})))
-
-(defun live-base-tilemap [tilemap opts]
-  (ops-impl/live-base-tilemap tilemap (or opts {})))
+  (query/find-layer-cells tilemap opts))
 
 (defun layer-index-by-id [layers layer-id]
-  (find-index (or layers [])
+  (find-index layers
               (fn [layer]
                 (= (:id layer) layer-id))))
 
@@ -21,12 +18,11 @@
 (defun pattern-height [brush]
   (or (-> brush :pattern :size :h) 1))
 
-(defun layer-cell-in-bounds? [layer x y]
-  (let [rows (or (:tiles layer) [])]
-    (and (>= x 0)
-         (>= y 0)
-         (< y (count rows))
-         (< x (count (or (nth rows y) []))))))
+(defun layer-cell-in-bounds? [{:keys [tiles]} x y]
+  (and (>= x 0)
+       (>= y 0)
+       (< y (count tiles))
+       (< x (count (nth tiles y)))))
 
 (defun pattern-layer-compatible? [target-layer pattern-layer]
   (let [data-kind (or (:data-kind pattern-layer) :tile-ref)
@@ -41,17 +37,17 @@
   (when-let [target-layer-id (:target-layer pattern-layer)]
     (let [layers (or (:layers tilemap) [])
           index (layer-index-by-id layers target-layer-id)
-          layer (when (not (nil? index)) (nth layers index))]
+          layer (unless (nil? index) (nth layers index))]
       (when (and layer (pattern-layer-compatible? layer pattern-layer))
         index))))
 
 (defun set-layer-cell [tilemap layer-index x y tile-ref]
-  (let [layer (nth (or (:layers tilemap) []) layer-index)]
+  (let [layer (nth (:layers tilemap) layer-index)]
     (if (layer-cell-in-bounds? layer x y)
       (let [tilemap (assoc-in tilemap [:layers layer-index :tiles y x] tile-ref)]
-        (if (contains? layer :terrain-signatures)
-          (assoc-in tilemap [:layers layer-index :terrain-signatures y x] nil)
-          tilemap))
+        (cond-> tilemap
+          (contains-key? layer :terrain-signatures)
+          (assoc-in [:layers layer-index :terrain-signatures y x] nil)))
       tilemap)))
 
 (defun apply-pattern-cell [tilemap layer-index anchor position x y tile-ref]
@@ -66,12 +62,12 @@
 (defun apply-pattern-layer [tilemap brush pattern-layer position]
   (if-let [layer-index (pattern-target-layer-index tilemap pattern-layer)]
     (let [anchor (pattern-anchor brush)]
-      (reduce (for-indexed [y row (or (:tiles pattern-layer) [])]
+      (reduce (for-indexed [y row (:tiles pattern-layer)]
                 {:y y
                  :tiles row})
               tilemap
               (fn [out row]
-                (reduce (for-indexed [x tile-ref (or (:tiles row) [])]
+                (reduce (for-indexed [x tile-ref (:tiles row)]
                           {:x x
                            :tile-ref tile-ref})
                         out
@@ -88,7 +84,7 @@
 (defun apply-pattern-brush [tilemap brush opts]
   (if (and (= (:kind brush) :pattern)
            (:position opts))
-    (reduce (or (-> brush :pattern :layers) [])
+    (reduce (-> brush :pattern :layers)
             tilemap
             (fn [out pattern-layer]
               (apply-pattern-layer out brush pattern-layer (:position opts))))
@@ -121,7 +117,7 @@
 (defun clear-pattern-brush [tilemap brush opts]
   (if (and (= (:kind brush) :pattern)
            (:position opts))
-    (reduce (or (-> brush :pattern :layers) [])
+    (reduce (-> brush :pattern :layers)
             tilemap
             (fn [out pattern-layer]
               (clear-pattern-layer out brush pattern-layer (:position opts))))

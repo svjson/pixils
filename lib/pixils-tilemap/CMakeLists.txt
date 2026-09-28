@@ -2,7 +2,9 @@ find_package(roo-package REQUIRED)
 
 add_library(pixils_tilemap_roo_native SHARED
   src/native/native_package.cpp
-  src/native/tilemap_native.cpp
+  src/native/binding/render_namespace.cpp
+  src/native/binding/projection_namespace.cpp
+  src/native/binding/query_namespace.cpp
   src/native/tilemap_materializer.cpp
   src/native/tilemap_ops.cpp
   src/native/tilemap_renderer.cpp
