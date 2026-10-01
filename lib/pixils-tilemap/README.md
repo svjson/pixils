@@ -195,9 +195,9 @@ terrain layers and terrain-stamp rules:
 (ns game.projection
   (:require [pixils.tilemap.projection :as projection]))
 
-(projection/render-map tilemap
-                       {:terrain-sets terrain-sets
-                        :rulesets rulesets})
+(projection/prepare-tilemap tilemap
+                            {:terrain-sets terrain-sets
+                             :rulesets rulesets})
 ```
 
 Projection can also apply stable weighted tile substitutions after terrain
@@ -206,23 +206,24 @@ inside a tileset; choices are selected by a deterministic hash of `:seed`, `x`,
 and `y`, so full-map and rect projections agree:
 
 ```roo
-(projection/render-map
- {:width 5
-  :height 1
-  :tile-substitution-rules [{:tileset :world
-                             :tile :floor
-                             :seed 7
-                             :choices [{:tile :floor :weight 4}
-                                       {:tile :floor-crack :weight 1}]}]
-  :layers [{:id :ground
-            :tileset :world
-            :tiles [[:floor :floor :floor :floor :floor]]}]})
+(projection/prepare-tilemap {:width 5
+                              :height 1
+                              :tile-substitution-rules [{:tileset :world
+                                                         :tile :floor
+                                                         :seed 7
+                                                         :choices [{:tile :floor
+                                                                    :weight 4}
+                                                                   {:tile :floor-crack
+                                                                    :weight 1}]}]
+                              :layers [{:id :ground
+                                        :tileset :world
+                                        :tiles [[:floor :floor :floor :floor :floor]]}]})
 ```
 
 Include the original tile as one of the choices when it should remain part of
 the output distribution.
 
-`render-rect` does the same for a sub-rectangle, useful for palette
+`prepare-region` does the same for a sub-rectangle, useful for palette
 previews, dirty-region updates, and tests.
 
 `pixils.tilemap.string-map` is a compact test and fixture format. It converts

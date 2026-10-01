@@ -9,17 +9,17 @@ namespace Pixils::Tilemap::Script
 {
   namespace Function
   {
-    FUNC_IMPL(RenderMap,
+    FUNC_IMPL(PrepareTilemap,
               MULTI_SIG((FN_ARGS((&Roo::Type::MAP)),
-                         EXEC_DISPATCH(&RenderMap::exec_native_render_map)),
+                         EXEC_DISPATCH(&PrepareTilemap::exec_prepare_tilemap)),
                         (FN_ARGS((&Roo::Type::MAP), (&Roo::Type::MAP)),
-                         EXEC_DISPATCH(&RenderMap::exec_native_render_map))));
+                         EXEC_DISPATCH(&PrepareTilemap::exec_prepare_tilemap))));
 
-    FUNC_IMPL(RenderRect,
+    FUNC_IMPL(PrepareRegion,
               MULTI_SIG((FN_ARGS((&Roo::Type::MAP), (&Roo::Type::MAP)),
-                         EXEC_DISPATCH(&RenderRect::exec_native_render_rect)),
+                         EXEC_DISPATCH(&PrepareRegion::exec_prepare_region)),
                         (FN_ARGS((&Roo::Type::MAP), (&Roo::Type::MAP), (&Roo::Type::MAP)),
-                         EXEC_DISPATCH(&RenderRect::exec_native_render_rect))));
+                         EXEC_DISPATCH(&PrepareRegion::exec_prepare_region))));
 
     FUNC_IMPL(
       TransitionMaskDiagnostics,
@@ -39,17 +39,16 @@ namespace Pixils::Tilemap::Script
               SIG((FN_ARGS((&Roo::Type::MAP), (&Roo::Type::MAP)),
                    EXEC_DISPATCH(&LiveBaseTilemap::exec_live_base_tilemap))));
 
-    EXEC_BODY(RenderMap, exec_native_render_map)
+    EXEC_BODY(PrepareTilemap, exec_prepare_tilemap)
     {
-      return Pixils::Tilemap::render_map(args[0],
-                                         args.size() > 1 ? args[1] : Roo::Constant::NIL);
+      return Pixils::Tilemap::prepare_tilemap(
+        args[0], args.size() > 1 ? args[1] : Roo::Constant::NIL);
     }
 
-    EXEC_BODY(RenderRect, exec_native_render_rect)
+    EXEC_BODY(PrepareRegion, exec_prepare_region)
     {
-      return Pixils::Tilemap::render_rect(args[0],
-                                          args[1],
-                                          args.size() > 2 ? args[2] : Roo::Constant::NIL);
+      return Pixils::Tilemap::prepare_region(
+        args[0], args[1], args.size() > 2 ? args[2] : Roo::Constant::NIL);
     }
 
     EXEC_BODY(TransitionMaskDiagnostics, exec_native_transition_mask_diagnostics)
@@ -73,8 +72,8 @@ namespace Pixils::Tilemap::Script
   ProjectionNamespace::ProjectionNamespace()
     : Roo::Namespace(std::string(NS__PIXILS__TILEMAP__PROJECTION))
   {
-    values.emplace("render-map", Function::RenderMap::make());
-    values.emplace("render-rect", Function::RenderRect::make());
+    values.emplace("prepare-tilemap", Function::PrepareTilemap::make());
+    values.emplace("prepare-region", Function::PrepareRegion::make());
     values.emplace("transition-mask-diagnostics",
                    Function::TransitionMaskDiagnostics::make());
     values.emplace("transition-tile-definition", Function::TransitionTileDefinition::make());

@@ -6,7 +6,7 @@
 namespace Pixils::Tilemap
 {
   /**
-   * @brief Materialize a complete tilemap into native render-layer output.
+   * @brief Prepare a complete tilemap projection for rendering.
    *
    * @param tilemap Source map, including its layers, terrain sets, rulesets,
    *   masks, and tile definitions.
@@ -14,21 +14,21 @@ namespace Pixils::Tilemap
    * @return A render map with ordinary tile-ref layers and any generated
    *   transition tilesets; nil when tilemap is not a map or has invalid bounds.
    */
-  Roo::sptr_val render_map(const Roo::sptr_val& tilemap, const Roo::sptr_val& opts);
+  Roo::sptr_val prepare_tilemap(const Roo::sptr_val& tilemap, const Roo::sptr_val& opts);
 
   /**
-   * @brief Materialize a clamped rectangular region of a source tilemap.
+   * @brief Prepare a clamped tilemap region for rendering.
    *
-   * @param tilemap Source map as accepted by render_map.
+   * @param tilemap Source map as accepted by prepare_tilemap.
    * @param rect Requested source-space rectangle map with `:x`, `:y`, `:w`,
    *   and `:h`.
    * @param opts Optional source overrides and materialization directives.
    * @return A partial render map whose `:origin` and `:source-rect` identify
    *   the clamped region, or nil for an invalid tilemap.
    */
-  Roo::sptr_val render_rect(const Roo::sptr_val& tilemap,
-                            const Roo::sptr_val& rect,
-                            const Roo::sptr_val& opts);
+  Roo::sptr_val prepare_region(const Roo::sptr_val& tilemap,
+                               const Roo::sptr_val& rect,
+                               const Roo::sptr_val& opts);
 
   /**
    * @brief Diagnose terrain-rule transition-mask materialization.

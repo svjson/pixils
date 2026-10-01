@@ -1981,7 +1981,8 @@ namespace Pixils::Tilemap
     return result;
   }
 
-  Roo::sptr_val native_render_map_impl(const Roo::sptr_val& tilemap, const Roo::sptr_val& opts)
+  Roo::sptr_val native_prepare_tilemap_impl(const Roo::sptr_val& tilemap,
+                                            const Roo::sptr_val& opts)
   {
     if (!tilemap || tilemap->type != Roo::Value::Type::MAP) return Roo::Constant::NIL;
     int width = int_prop(tilemap, "width", 0);
@@ -1993,9 +1994,9 @@ namespace Pixils::Tilemap
                                      false);
   }
 
-  Roo::sptr_val native_render_rect_impl(const Roo::sptr_val& tilemap,
-                                   const Roo::sptr_val& rect,
-                                   const Roo::sptr_val& opts)
+  Roo::sptr_val native_prepare_region_impl(const Roo::sptr_val& tilemap,
+                                           const Roo::sptr_val& rect,
+                                           const Roo::sptr_val& opts)
   {
     if (!tilemap || tilemap->type != Roo::Value::Type::MAP) return Roo::Constant::NIL;
     int width = int_prop(tilemap, "width", 0);
@@ -2121,8 +2122,8 @@ namespace Pixils::Tilemap
 
   } // namespace
 
-  Roo::sptr_val render_map(const Roo::sptr_val& tilemap, const Roo::sptr_val& opts) { return native_render_map_impl(tilemap, opts); }
-  Roo::sptr_val render_rect(const Roo::sptr_val& tilemap, const Roo::sptr_val& rect, const Roo::sptr_val& opts) { return native_render_rect_impl(tilemap, rect, opts); }
+  Roo::sptr_val prepare_tilemap(const Roo::sptr_val& tilemap, const Roo::sptr_val& opts) { return native_prepare_tilemap_impl(tilemap, opts); }
+  Roo::sptr_val prepare_region(const Roo::sptr_val& tilemap, const Roo::sptr_val& rect, const Roo::sptr_val& opts) { return native_prepare_region_impl(tilemap, rect, opts); }
   Roo::sptr_val transition_mask_diagnostics(const Roo::sptr_val& tilemap, const Roo::sptr_val& opts) { return native_transition_mask_diagnostics_impl(tilemap, opts); }
   Roo::sptr_val transition_tile_definition(const Roo::sptr_val& request) { return native_transition_tile_definition_impl(request); }
 } // namespace Pixils::Tilemap

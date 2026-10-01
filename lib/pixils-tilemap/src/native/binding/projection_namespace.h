@@ -13,11 +13,11 @@ namespace Pixils::Tilemap::Script
   namespace Function
   {
     /*!
-     * @brief Derive a complete renderer-facing tilemap projection.
+     * @brief Prepare a complete tilemap projection for rendering.
      *
      * Usage:
      * @code
-     * (render-map tilemap {:tilesets generated-tilesets})
+     * (prepare-tilemap tilemap {:tilesets generated-tilesets})
      * @endcode
      *
      * Terrain, transition, and substitution rules are applied to produce
@@ -30,13 +30,13 @@ namespace Pixils::Tilemap::Script
      *
      * @return A projected render map, or `nil` for an invalid tilemap.
      */
-    FUNC(RenderMap, native_render_map);
+    FUNC(PrepareTilemap, prepare_tilemap);
     /*!
-     * @brief Derive a renderer-facing projection for a tilemap rectangle.
+     * @brief Prepare a renderer-facing projection for a tilemap region.
      *
      * Usage:
      * @code
-     * (render-rect tilemap {:x 8 :y 4 :w 16 :h 12})
+     * (prepare-region tilemap {:x 8 :y 4 :w 16 :h 12})
      * @endcode
      *
      * The requested source rectangle is clamped to map bounds. The result
@@ -50,7 +50,7 @@ namespace Pixils::Tilemap::Script
      *
      * @return A projected map for the clamped rectangle, or `nil`.
      */
-    FUNC(RenderRect, native_render_rect);
+    FUNC(PrepareRegion, prepare_region);
     /*!
      * @brief Report transition-mask resolution details for a tilemap.
      *

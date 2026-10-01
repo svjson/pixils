@@ -148,11 +148,11 @@
 
 
 
-;; pixils.tilemap.projection/render-map
+;; pixils.tilemap.projection/prepare-tilemap
 
-(deftest render-map/keeps-tile-ref-layers-render-ready
+(deftest prepare-tilemap/keeps-tile-ref-layers-render-ready
   (s/when []
-    (projection/render-map {:width 2
+    (projection/prepare-tilemap {:width 2
                             :height 1
                             :tile-size 16
                             :layers [{:id :base
@@ -168,9 +168,9 @@
            (select-keys render-map
                         [:width :layers])))))
 
-(deftest render-map/converts-terrain-layers-to-preview-tiles
+(deftest prepare-tilemap/converts-terrain-layers-to-preview-tiles
   (s/when []
-    (projection/render-map {:width 2
+    (projection/prepare-tilemap {:width 2
                             :height 1
                             :terrain-sets [{:id :terrain
                                             :tileset :world
@@ -191,9 +191,9 @@
            (for [layer (:layers render-map)]
              (select-keys layer [:data-kind :tileset :render-source-layer-id :tiles]))))))
 
-(deftest render-map/preserves-empty-terrain-cells
+(deftest prepare-tilemap/preserves-empty-terrain-cells
   (s/when []
-    (projection/render-map {:width 2
+    (projection/prepare-tilemap {:width 2
                             :height 1
                             :terrain-sets [{:id :terrain
                                             :tileset :world
@@ -208,9 +208,9 @@
     (is (= [[nil :grass-tile]]
            (-> render-map :layers (nth 0) :tiles)))))
 
-(deftest render-map/splits-terrain-layer-by-preview-tileset
+(deftest prepare-tilemap/splits-terrain-layer-by-preview-tileset
   (s/when []
-    (projection/render-map {:width 2
+    (projection/prepare-tilemap {:width 2
                             :height 1
                             :terrain-sets [{:id :terrain
                                             :tileset :world
@@ -232,9 +232,9 @@
            (for [layer (:layers render-map)]
              (select-keys layer [:id :tiles]))))))
 
-(deftest render-map/applies-terrain-stamp-rules
+(deftest prepare-tilemap/applies-terrain-stamp-rules
   (s/when []
-    (projection/render-map {:width 3
+    (projection/prepare-tilemap {:width 3
                             :height 2
                             :terrain-sets [{:id :terrain
                                             :tileset :world
@@ -279,9 +279,9 @@
            (for [layer (:layers render-map)]
              (select-keys layer [:id :tiles]))))))
 
-(deftest render-map/terrain-stamp-rules-match-terrain-in-conditions
+(deftest prepare-tilemap/terrain-stamp-rules-match-terrain-in-conditions
   (s/when []
-    (projection/render-map {:width 5
+    (projection/prepare-tilemap {:width 5
                             :height 2
                             :terrain-sets [{:id :terrain
                                             :tileset :world
@@ -321,9 +321,9 @@
     (is (= [:soft-edge :soft-edge nil]
            (take 3 (get-in render-map [:layers 1 :tiles 1]))))))
 
-(deftest render-map/terrain-stamp-rules-match-not-same-or-none
+(deftest prepare-tilemap/terrain-stamp-rules-match-not-same-or-none
   (s/when []
-    (projection/render-map {:width 3
+    (projection/prepare-tilemap {:width 3
                             :height 2
                             :terrain-sets [{:id :terrain
                                             :tileset :world
@@ -357,9 +357,9 @@
     (is (= [:edge :edge nil]
            (get-in render-map [:layers 1 :tiles 1])))))
 
-(deftest render-map/applies-single-terrain-ring-rules-with-diagonal-neighbors
+(deftest prepare-tilemap/applies-single-terrain-ring-rules-with-diagonal-neighbors
   (s/when []
-    (projection/render-map {:width 16
+    (projection/prepare-tilemap {:width 16
                             :height 9
                             :tile-size {:w 16 :h 16}
                             :tilesets [{:id :cave-env
@@ -573,9 +573,9 @@
               :transition-cell west-stump
               :transition-tile {:overlay (select-keys (:overlay west-stump-tile) [:tile])}})))))
 
-(deftest render-map/uses-terrain-rule-as-for-neighbor-matching
+(deftest prepare-tilemap/uses-terrain-rule-as-for-neighbor-matching
   (s/when []
-    (projection/render-map {:width 2
+    (projection/prepare-tilemap {:width 2
                             :height 1
                             :tile-size {:w 16 :h 16}
                             :tilesets [{:id :mine-env
@@ -624,9 +624,9 @@
              {:output (select-keys output-layer [:tiles])
               :source-cell (get-in source-layer [:tiles 0 1])})))))
 
-(deftest render-map/inserts-dynamic-tile-refs-into-terrain-product-layer
+(deftest prepare-tilemap/inserts-dynamic-tile-refs-into-terrain-product-layer
   (s/when []
-    (projection/render-map (transition-mask-test-tilemap)))
+    (projection/prepare-tilemap (transition-mask-test-tilemap)))
 
   (s/then [render-map]
     (let [generated-tileset (find-first (:tilesets render-map)
@@ -644,9 +644,9 @@
               :cells [(get-in transition-layer [:tiles 1 1])
                       (get-in transition-layer [:tiles 1 2])]})))))
 
-(deftest render-map/clears-original-terrain-cells-under-dynamic-refs
+(deftest prepare-tilemap/clears-original-terrain-cells-under-dynamic-refs
   (s/when []
-    (projection/render-map (transition-mask-test-tilemap)))
+    (projection/prepare-tilemap (transition-mask-test-tilemap)))
 
   (s/then [render-map]
     (let [terrain-layer (find-first (:layers render-map)
@@ -655,9 +655,9 @@
       (is (= [nil nil nil]
              (get-in terrain-layer [:tiles 1]))))))
 
-(deftest render-map/builds-distinct-masked-tile-definition
+(deftest prepare-tilemap/builds-distinct-masked-tile-definition
   (s/when []
-    (projection/render-map (transition-mask-test-tilemap)))
+    (projection/prepare-tilemap (transition-mask-test-tilemap)))
 
   (s/then [render-map]
     (let [generated-tile (head (:tiles (find-first (:tilesets render-map)
@@ -681,9 +681,9 @@
                                            (assoc (select-keys source [:tile])
                                                   :tile-definition (select-keys (:tile-definition source) [:id])))}))))))
 
-(deftest render-map/can-treat-solid-mask-as-opposing
+(deftest prepare-tilemap/can-treat-solid-mask-as-opposing
   (s/when [mask-ref]
-    (projection/render-map (assoc-in (transition-mask-test-tilemap)
+    (projection/prepare-tilemap (assoc-in (transition-mask-test-tilemap)
                                      [:rulesets 0 :rules 0 :output :layers 0
                                       :transition-masks 0 0]
                                      {:mask-set :soft-edge
@@ -705,9 +705,9 @@
                     :base (select-keys (:base generated-tile) [:tile])
                     :overlay (select-keys (:overlay generated-tile) [:tile])))))))
 
-(deftest render-map/keeps-dynamic-refs-when-tile-variants-exist
+(deftest prepare-tilemap/keeps-dynamic-refs-when-tile-variants-exist
   (s/when []
-    (projection/render-map (assoc (transition-mask-test-tilemap)
+    (projection/prepare-tilemap (assoc (transition-mask-test-tilemap)
                                   :tile-substitution-rules [{:tileset :world
                                                              :tile :grass-fill
                                                              :choices [{:tile :grass-variant
@@ -728,11 +728,11 @@
               :tile (:id (head (:tiles generated-tileset)))}
              (get-in transition-layer [:tiles 1 1]))))))
 
-(deftest render-map/applies-terrain-stamp-transition-mask-rules
+(deftest prepare-tilemap/applies-terrain-stamp-transition-mask-rules
   (s/given )
 
   (s/when []
-    (projection/render-map {:width 3
+    (projection/prepare-tilemap {:width 3
                             :height 2
                             :tile-size {:w 16 :h 16}
                             :tilesets [{:id :world
@@ -825,9 +825,9 @@
                                                                   (assoc (select-keys source [:tile])
                                                                          :tile-definition (select-keys (:tile-definition source) [:id])))})}})))))
 
-(deftest render-map/applies-terrain-stamp-transition-overlay-rules
+(deftest prepare-tilemap/applies-terrain-stamp-transition-overlay-rules
   (s/when []
-    (projection/render-map {:width 2
+    (projection/prepare-tilemap {:width 2
                             :height 2
                             :tile-size {:w 16 :h 16}
                             :tilesets [{:id :world
@@ -899,9 +899,9 @@
               :transition-cell (get-in transition-layer [:tiles 1 0])
               :source-cell (get-in terrain-layer [:tiles 1 0])})))))
 
-(deftest render-map/keeps-source-for-unresolved-stamp-output-tile
+(deftest prepare-tilemap/keeps-source-for-unresolved-stamp-output-tile
   (s/when []
-    (projection/render-map {:width 3
+    (projection/prepare-tilemap {:width 3
                             :height 3
                             :tilesets [{:id :world
                                         :tiles [{:id :cave-fill}]}]
@@ -941,9 +941,9 @@
            (for [layer (:layers render-map)]
              (select-keys layer [:id :tiles]))))))
 
-(deftest render-map/respects-tilemap-show-terrain-rules-flag
+(deftest prepare-tilemap/respects-tilemap-show-terrain-rules-flag
   (s/when []
-    (projection/render-map {:width 3
+    (projection/prepare-tilemap {:width 3
                             :height 2
                             :show-terrain-rules? false
                             :terrain-sets [{:id :terrain
@@ -986,9 +986,9 @@
            (for [layer (:layers render-map)]
              (select-keys layer [:id :tiles]))))))
 
-(deftest render-map/applies-stable-weighted-tile-substitution-rules
+(deftest prepare-tilemap/applies-stable-weighted-tile-substitution-rules
   (s/when []
-    (projection/render-map {:width 5
+    (projection/prepare-tilemap {:width 5
                             :height 1
                             :tile-substitution-rules [{:tileset :world
                                                        :tile :floor
@@ -1006,9 +1006,9 @@
     (is (= [[:floor :floor :floor-crack :floor :floor-crack]]
            (-> render-map :layers (nth 0) :tiles)))))
 
-(deftest render-map/ignores-unknown-tile-substitution-algorithms
+(deftest prepare-tilemap/ignores-unknown-tile-substitution-algorithms
   (s/when []
-    (projection/render-map {:width 1
+    (projection/prepare-tilemap {:width 1
                             :height 1
                             :tile-substitution-rules [{:tileset :world
                                                        :tile :floor
@@ -1023,9 +1023,9 @@
     (is (= [[:floor]]
            (-> render-map :layers (nth 0) :tiles)))))
 
-(deftest render-map/mixes-equal-weight-substitutions-by-position
+(deftest prepare-tilemap/mixes-equal-weight-substitutions-by-position
   (s/when []
-    (projection/render-map {:width 9
+    (projection/prepare-tilemap {:width 9
                             :height 1
                             :tile-substitution-rules [{:tileset :world
                                                        :tile :floor
@@ -1048,9 +1048,9 @@
              :floor-a :floor-c :floor-c]]
            (-> render-map :layers (nth 0) :tiles)))))
 
-(deftest render-map/applies-tile-substitution-rules-after-terrain
+(deftest prepare-tilemap/applies-tile-substitution-rules-after-terrain
   (s/when []
-    (projection/render-map {:width 1
+    (projection/prepare-tilemap {:width 1
                             :height 1
                             :terrain-sets [{:id :terrain
                                             :tileset :world
@@ -1070,9 +1070,9 @@
     (is (= :floor-crack
            (get-in render-map [:layers 0 :tiles 0 0])))))
 
-(deftest render-map/applies-tile-defined-substitutions-after-terrain
+(deftest prepare-tilemap/applies-tile-defined-substitutions-after-terrain
   (s/when []
-    (projection/render-map {:width 1
+    (projection/prepare-tilemap {:width 1
                             :height 1
                             :tilesets [{:id :world
                                         :tiles [{:id :floor
@@ -1093,9 +1093,9 @@
     (is (= :floor-crack
            (get-in render-map [:layers 0 :tiles 0 0])))))
 
-(deftest render-map/scopes-tile-substitution-rules-by-tileset
+(deftest prepare-tilemap/scopes-tile-substitution-rules-by-tileset
   (s/when []
-    (projection/render-map {:width 1
+    (projection/prepare-tilemap {:width 1
                             :height 1
                             :tile-substitution-rules [{:tileset :world
                                                        :tile :floor
@@ -1121,11 +1121,11 @@
 
 
 
-;; pixils.tilemap.projection/render-rect
+;; pixils.tilemap.projection/prepare-region
 
-(deftest render-rect/crops-tile-ref-layers
+(deftest prepare-region/crops-tile-ref-layers
   (s/when []
-    (projection/render-rect {:width 4
+    (projection/prepare-region {:width 4
                              :height 3
                              :tile-size 16
                              :layers [{:id :base
@@ -1146,9 +1146,9 @@
                   :layers (for [layer (:layers render-map)]
                             (select-keys layer [:tiles])))))))
 
-(deftest render-rect/converts-only-cropped-terrain-cells
+(deftest prepare-region/converts-only-cropped-terrain-cells
   (s/when []
-    (projection/render-rect {:width 4
+    (projection/prepare-region {:width 4
                              :height 3
                              :terrain-sets [{:id :terrain
                                              :tileset :world
@@ -1175,9 +1175,9 @@
                                  :render-source-rect
                                  :tiles]))))))
 
-(deftest render-rect/splits-by-preview-tileset-inside-rect
+(deftest prepare-region/splits-by-preview-tileset-inside-rect
   (s/when []
-    (projection/render-rect {:width 4
+    (projection/prepare-region {:width 4
                              :height 2
                              :terrain-sets [{:id :terrain
                                              :tileset :world
@@ -1203,9 +1203,9 @@
            (for [layer (:layers render-map)]
              (select-keys layer [:id :tiles]))))))
 
-(deftest render-rect/emits-empty-split-layers-to-clear-stale-tiles
+(deftest prepare-region/emits-empty-split-layers-to-clear-stale-tiles
   (s/when []
-    (projection/render-rect {:width 2
+    (projection/prepare-region {:width 2
                              :height 1
                              :terrain-sets [{:id :terrain
                                              :tileset :world
@@ -1228,9 +1228,9 @@
            (for [layer (:layers render-map)]
              (select-keys layer [:id :tiles]))))))
 
-(deftest render-rect/applies-terrain-stamp-transition-mask-rules
+(deftest prepare-region/applies-terrain-stamp-transition-mask-rules
   (s/when []
-    (projection/render-rect {:width 3
+    (projection/prepare-region {:width 3
                              :height 2
                              :tile-size {:w 16 :h 16}
                              :tilesets [{:id :world
@@ -1300,9 +1300,9 @@
                         :overlays (for [tile generated-tiles]
                                     (get-in tile [:overlay :tile]))}})))))
 
-(deftest render-rect/applies-terrain-stamp-rules-inside-rect
+(deftest prepare-region/applies-terrain-stamp-rules-inside-rect
   (s/when []
-    (projection/render-rect {:width 3
+    (projection/prepare-region {:width 3
                              :height 2
                              :terrain-sets [{:id :terrain
                                              :tileset :world
@@ -1350,9 +1350,9 @@
                   :layers (for [layer (:layers render-map)]
                             (select-keys layer [:id :tiles])))))))
 
-(deftest render-rect/keeps-source-for-unresolved-stamp-output-tile
+(deftest prepare-region/keeps-source-for-unresolved-stamp-output-tile
   (s/when []
-    (projection/render-rect {:width 3
+    (projection/prepare-region {:width 3
                              :height 3
                              :tilesets [{:id :world
                                          :tiles [{:id :cave-fill}]}]
@@ -1393,9 +1393,9 @@
            (for [layer (:layers render-map)]
              (select-keys layer [:id :tiles]))))))
 
-(deftest render-rect/respects-tilemap-show-terrain-rules-flag
+(deftest prepare-region/respects-tilemap-show-terrain-rules-flag
   (s/when []
-    (projection/render-rect {:width 3
+    (projection/prepare-region {:width 3
                              :height 2
                              :show-terrain-rules? false
                              :terrain-sets [{:id :terrain
@@ -1439,9 +1439,9 @@
            (for [layer (:layers render-map)]
              (select-keys layer [:id :tiles]))))))
 
-(deftest render-rect/keeps-targetless-stamp-layer-id-stable
+(deftest prepare-region/keeps-targetless-stamp-layer-id-stable
   (s/when []
-    (projection/render-rect {:width 3
+    (projection/prepare-region {:width 3
                              :height 2
                              :terrain-sets [{:id :terrain
                                              :tileset :world
@@ -1479,9 +1479,9 @@
            (for [layer (:layers render-map)]
              (select-keys layer [:id :tiles]))))))
 
-(deftest render-rect/clamps-to-map-bounds
+(deftest prepare-region/clamps-to-map-bounds
   (s/when []
-    (projection/render-rect {:width 3
+    (projection/prepare-region {:width 3
                              :height 2
                              :layers [{:id :base
                                        :tileset :game
@@ -1498,7 +1498,7 @@
                   :layers (for [layer (:layers render-map)]
                             (select-keys layer [:tiles])))))))
 
-(deftest render-rect/uses-source-coordinates-for-tile-substitutions
+(deftest prepare-region/uses-source-coordinates-for-tile-substitutions
   (s/given {:width 4
             :height 2
             :tile-substitution-rules [{:tileset :world
@@ -1514,8 +1514,8 @@
                               [:floor :floor :floor :floor]]}]})
 
   (s/when [tilemap]
-    {:full (projection/render-map tilemap)
-     :rect (projection/render-rect tilemap
+    {:full (projection/prepare-tilemap tilemap)
+     :rect (projection/prepare-region tilemap
                                    {:x 1 :y 1 :w 2 :h 1})})
 
   (s/then [{:keys [full rect]}]
