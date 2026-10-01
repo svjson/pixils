@@ -1098,7 +1098,10 @@ namespace Pixils::Tilemap
     {
       return Roo::map({Roo::keyword("pos"), render_opts});
     }
-    if (!nil_value(prop(render_opts, "pos"))) return Roo::Dict::shallow_copy(render_opts);
+    if (Roo::Dict::contains_key(*render_opts, "pos"))
+    {
+      return Roo::Dict::shallow_copy(render_opts);
+    }
     auto [has_x, _x] = Roo::Dict::find_property(render_opts, Roo::keyword("x"));
     auto [has_y, _y] = Roo::Dict::find_property(render_opts, Roo::keyword("y"));
     if (has_x && has_y)
@@ -2007,6 +2010,41 @@ namespace Pixils::Tilemap
   }
 
   } // namespace
+
+  Roo::sptr_val render_tile(Roo::Context& roo_context,
+                            const Roo::sptr_val& tileset,
+                            const Roo::sptr_val& tile_ref,
+                            const Roo::sptr_val& render_opts)
+  {
+    auto tilemap = Roo::map({Roo::keyword("tilesets"), Roo::vector({tileset})});
+    TileLookup lookup = tile_lookup(tilemap, Roo::Constant::NIL);
+    auto tile = tile_definition(lookup, prop(tileset, "id"), tile_ref);
+    if (nil_value(tile)) return Roo::Constant::NIL;
+
+    std::string type = value_name(prop(tile, "type"));
+    if (type != "sprite" && type != "image") return Roo::Constant::NIL;
+
+    auto options = image_render_options(render_opts);
+    if (type == "sprite")
+    {
+      auto source = prop(tile, "source");
+      auto width = prop(source, "w");
+      auto height = prop(source, "h");
+      bool valid_source = width && height &&
+                          width->type == Roo::Value::Type::NUMBER &&
+                          height->type == Roo::Value::Type::NUMBER &&
+                          width->num().get_int() > 0 && height->num().get_int() > 0;
+      if (valid_source)
+      {
+        Roo::Dict::set_property(options, Roo::keyword("source"), source);
+      }
+      else
+      {
+        Roo::Dict::remove_property(options, Roo::keyword("source"));
+      }
+    }
+    return roo_context.call("pixils.render/image!", {prop(tile, "image"), options});
+  }
 
   bool render_layers(Roo::Context& roo_context,
                      Pixils::RenderContext& context,

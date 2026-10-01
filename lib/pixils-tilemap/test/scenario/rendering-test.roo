@@ -39,8 +39,107 @@
     (px/push-mode-with-state! app 'tilemap-rendering-probe
                               (assoc tilemap :render-opts opts))
     (px/render! app)
+  (for [sample samples]
+      (px/rendered-pixel app (:x sample) (:y sample)))))
+
+(defun rendered-tile-colors [tileset tile-ref opts samples]
+  "Draws one tile through the public render API and samples its framebuffer.
+
+   Args:
+   - `tileset`: Tileset containing the tile to draw.
+   - `tile-ref`: Tile ID or numeric index to draw.
+   - `opts`: Image render options for the tile.
+   - `samples`: Pixel coordinates to inspect.
+
+   Returns:
+   The sampled RGBA color maps."
+  (let [app (px/make-app {:package-root "."
+                          :buffer-width 8
+                          :buffer-height 8})]
+    (px/eval!
+     app
+     "(ns pixils.tilemap.scenario.standalone-tile-probe
+        (:require pixils
+                  [pixils.render :as r]
+                  [pixils.resource :as res]
+                  [pixils.tilemap.render :as render]))
+
+      (pixils/defmode standalone-tile-probe
+        {:render (fn [state _ctx]
+                   (res/create-bundle! :tilemap-rendering)
+                   (res/create-image! :tilemap-rendering/striped
+                                      {:size {:w 4 :h 2}}
+                                      (fn []
+                                        (r/rect! {:x 0 :y 0 :w 2 :h 2}
+                                                 {:fill true
+                                                  :color {:r 239 :g 71 :b 111 :a 255}})
+                                        (r/rect! {:x 2 :y 0 :w 2 :h 2}
+                                                 {:fill true
+                                                  :color {:r 45 :g 137 :b 239 :a 255}})))
+                   (r/rect! {:x 0 :y 0 :w 8 :h 8}
+                            {:fill true
+                             :color {:r 18 :g 21 :b 24 :a 255}})
+                   (render/tile! (:tileset state) (:tile-ref state) (:render-opts state)))})")
+    (px/push-mode-with-state! app 'standalone-tile-probe
+                              {:tileset tileset
+                               :tile-ref tile-ref
+                               :render-opts opts})
+    (px/render! app)
     (for [sample samples]
       (px/rendered-pixel app (:x sample) (:y sample)))))
+
+
+;; pixils.tilemap.render/tile!
+
+(deftest tile!/draws-image-tiles-by-id
+  (is (= [{:r 239 :g 71 :b 111 :a 255}
+          {:r 45 :g 137 :b 239 :a 255}]
+         (rendered-tile-colors {:id :world
+                                :tiles [{:id :striped
+                                         :type :image
+                                         :image :tilemap-rendering/striped}]}
+                               :striped
+                               {:x 1 :y 1}
+                               [{:x 1 :y 1} {:x 3 :y 1}]))))
+
+(deftest tile!/leaves-framebuffer-unchanged-for-missing-ref
+  (is (= [{:r 18 :g 21 :b 24 :a 255}]
+         (rendered-tile-colors {:id :world
+                                :tiles [{:id :striped
+                                         :type :image
+                                         :image :tilemap-rendering/striped}]}
+                               :missing
+                               {:pos {:x 1 :y 1}}
+                               [{:x 1 :y 1}]))))
+
+(deftest tile!/clamps-numeric-tile-refs
+  (let [tileset {:id :world
+                 :tiles [{:id :left
+                          :type :sprite
+                          :image :tilemap-rendering/striped
+                          :source {:x 0 :y 0 :w 2 :h 2}}
+                         {:id :right
+                          :type :sprite
+                          :image :tilemap-rendering/striped
+                          :source {:x 2 :y 0 :w 2 :h 2}}]}
+        opts {:pos {:x 1 :y 1}}
+        samples [{:x 1 :y 1}]]
+    (is (= [[{:r 239 :g 71 :b 111 :a 255}]
+            [{:r 45 :g 137 :b 239 :a 255}]]
+           [(rendered-tile-colors tileset -1 opts samples)
+            (rendered-tile-colors tileset 99 opts samples)]))))
+
+(deftest tile!/uses-sprite-source-over-render-options
+  (is (= [{:r 45 :g 137 :b 239 :a 255}]
+         (rendered-tile-colors {:id :world
+                                :tiles [{:id :right
+                                         :type :sprite
+                                         :image :tilemap-rendering/striped
+                                         :source {:x 2 :y 0 :w 2 :h 2}}]}
+                               :right
+                               {:pos {:x 1 :y 1}
+                                :source {:x 0 :y 0 :w 2 :h 2}}
+                               [{:x 1 :y 1}]))))
 
 
 ;; pixils.tilemap.render-impl/render-layers!

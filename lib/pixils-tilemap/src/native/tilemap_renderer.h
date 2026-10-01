@@ -9,6 +9,24 @@
 namespace Pixils::Tilemap
 {
   /**
+   * @brief Draw one sprite or image tile from a tileset.
+   *
+   * Numeric references clamp to the available tile range. Missing references
+   * and tile types other than sprite or image do not draw. A valid sprite
+   * source rectangle overrides any `:source` in the render options.
+   *
+   * @param roo_context Active Roo context used to draw the image.
+   * @param tileset Tileset map with an ordered `:tiles` sequence.
+   * @param tile_ref Tile ID or numeric index in the tileset.
+   * @param render_opts Image render options, a point, or nil.
+   * @return Nil after drawing or skipping the tile.
+   */
+  Roo::sptr_val render_tile(Roo::Context& roo_context,
+                            const Roo::sptr_val& tileset,
+                            const Roo::sptr_val& tile_ref,
+                            const Roo::sptr_val& render_opts);
+
+  /**
    * @brief Render the effective tilemap layer sequence with native tile traversal.
    *
    * Supports prepared tile-definition stacks, tile-reference stacks, and

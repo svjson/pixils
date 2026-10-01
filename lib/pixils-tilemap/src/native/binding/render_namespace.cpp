@@ -11,6 +11,15 @@ namespace Pixils::Tilemap::Script
 {
   namespace Function
   {
+    FUNC_IMPL(RenderTileBang,
+              SIG((FN_ARGS((&Roo::Type::MAP), (&Roo::Type::ANY), (&Roo::Type::ANY)),
+                   EXEC_DISPATCH(&RenderTileBang::exec_render_tile))));
+
+    EXEC_BODY(RenderTileBang, exec_render_tile)
+    {
+      return Pixils::Tilemap::render_tile(ctx, args[0], args[1], args[2]);
+    }
+
     FUNC_IMPL(RenderLayersBang,
               SIG((FN_ARGS((&Roo::Type::MAP), (&Roo::Type::MAP)),
                    EXEC_DISPATCH(&RenderLayersBang::exec_render_layers))));
@@ -44,6 +53,7 @@ namespace Pixils::Tilemap::Script
   RenderNamespace::RenderNamespace()
     : Roo::Namespace(std::string(NS__PIXILS__TILEMAP__RENDER_IMPL))
   {
+    values.emplace("tile!", Function::RenderTileBang::make());
     values.emplace("render-layers!", Function::RenderLayersBang::make());
   }
 } // namespace Pixils::Tilemap::Script
