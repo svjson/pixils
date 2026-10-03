@@ -9,22 +9,36 @@
 namespace Pixils::Tilemap
 {
   /**
-   * @brief Draw one sprite or image tile from a tileset.
+   * @brief Draw a resolved tile at the requested placement.
    *
-   * Numeric references clamp to the available tile range. Missing references
-   * and tile types other than sprite or image do not draw. A valid sprite
-   * source rectangle overrides any `:source` in the render options.
+   * `:pos` places a tile at its intrinsic size; `:rect` supplies a tile-cell
+   * area. `:zoom` defaults to 1. Both placements use the native tile-type
+   * renderer, including image backgrounds and invalid-tile markers. A nil
+   * tile draws nothing.
    *
-   * @param roo_context Active Roo context used to draw the image.
-   * @param tileset Tileset map with an ordered `:tiles` sequence.
-   * @param tile_ref Tile ID or numeric index in the tileset.
-   * @param render_opts Image render options, a point, or nil.
+   * @param roo_context Active Roo context for image draw options.
+   * @param context Active renderer and asset registry.
+   * @param tile Resolved tile definition, or nil.
+   * @param opts Normalized options with a host point or rect placement.
    * @return Nil after drawing or skipping the tile.
    */
   Roo::sptr_val render_tile(Roo::Context& roo_context,
-                            const Roo::sptr_val& tileset,
-                            const Roo::sptr_val& tile_ref,
-                            const Roo::sptr_val& render_opts);
+                            Pixils::RenderContext& context,
+                            const Roo::sptr_val& tile,
+                            const Roo::sptr_val& opts);
+
+  /**
+   * @brief Resolve a tile reference in one tileset.
+   *
+   * Numeric indices clamp to the tileset. An absent or unknown reference
+   * resolves to nil.
+   *
+   * @param tileset Tileset map with an ordered `:tiles` sequence.
+   * @param tile_ref Tile ID or numeric index in the tileset.
+   * @return Resolved tile definition, or nil when no tile matches.
+   */
+  Roo::sptr_val resolve_tile(const Roo::sptr_val& tileset,
+                             const Roo::sptr_val& tile_ref);
 
   /**
    * @brief Render the effective tilemap layer sequence with native tile traversal.

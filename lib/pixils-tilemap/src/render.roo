@@ -2,19 +2,29 @@
   (:require pixils.render
             [pixils.tilemap.render-impl :as ri]))
 
-(defun tile!
-  "Draws one image or sprite tile from a tileset.
+(def tile!
+  "Draws one tile from a definition or a tileset reference.
 
-   Numeric references clamp to the tileset. Missing references and other tile
-   types draw nothing. A valid sprite source rectangle overrides `:source` in
-   the render options.
+   Use `(tile! tile opts)` for an already-resolved definition, or
+   `(tile! tileset tile-ref opts)` to resolve an ID or clamped numeric index.
+   Both forms draw color, image, sprite, and transition tiles identically.
+   Missing references draw nothing; invalid definitions draw a missing-tile
+   marker when their placement has an area.
+
+   Options require exactly one placement: `:pos` anchors an image or other
+   intrinsically sized tile at its natural size; `:rect` supplies a tile-cell
+   rectangle, fitting image content inside it. `:zoom` defaults to 1 and
+   scales point placement and authored tile geometry. Image tiles draw their
+   tile background in either form. Tiles without an intrinsic size require
+   `:rect`. `:target` and `:scale` are not accepted; use `:rect` and `:zoom`.
+   A sprite's valid `:source` takes precedence over drawing options.
 
    Args:
+   - `tile`: An already-resolved tile definition.
    - `tileset`: Tileset containing tile definitions.
-   - `tile-ref`: Tile ID or numeric index.
-   - `render-opts`: Image options, a point, or nil.
+   - `tile-ref`: Tile ID or numeric index in the tileset.
+   - `opts`: Placement and drawing options.
 
    Returns:
    Nil."
-  [tileset tile-ref render-opts]
-  (ri/tile! tileset tile-ref render-opts))
+  ri/tile!)

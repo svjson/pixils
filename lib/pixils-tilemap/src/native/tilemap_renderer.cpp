@@ -772,6 +772,26 @@ namespace Pixils::Tilemap
     return *source_w > 0 && *source_h > 0;
   }
 
+  bool intrinsic_tile_size(Pixils::RenderContext& rc,
+                           const Roo::sptr_val& tile,
+                           int* width,
+                           int* height)
+  {
+    std::string type = value_name(prop(tile, "type"));
+    if (type == "image" || type == "sprite")
+    {
+      return tile_source_size(rc, tile, width, height);
+    }
+    if (type != "transition-mask" && type != "transition-overlay") return false;
+
+    auto size = prop(tile, "size");
+    if (nil_value(size)) size = prop(prop(tile, "mask-source"), "size");
+    if (nil_value(size) || size->type != Roo::Value::Type::MAP) return false;
+    *width = int_prop(size, "w", 0);
+    *height = int_prop(size, "h", 0);
+    return *width > 0 && *height > 0;
+  }
+
   DrawRangePadding draw_range_padding_for_tile(Pixils::RenderContext& rc,
                                                const Roo::sptr_val& tile,
                                                const RenderInput& input)
@@ -1172,16 +1192,23 @@ namespace Pixils::Tilemap
       SDL_Rect target = centered_dest(rect, source_w, source_h);
       double scale = std::min(static_cast<double>(rect.w) / static_cast<double>(source_w),
                               static_cast<double>(rect.h) / static_cast<double>(source_h));
-      defaults = Roo::map({Roo::keyword("pos"), point_value(target.x, target.y),
-                           Roo::keyword("scale"), Roo::Value::number(scale)});
+      defaults = Roo::map({Roo::keyword("pos"),
+                           point_value(target.x, target.y),
+                           Roo::keyword("scale"),
+                           Roo::Value::number(scale)});
     }
 
     Roo::sptr_val options = image_render_options(render_opts);
-    if (!image_background && source)
+    if (!image_background && !source)
     {
-      Roo::Dict::set_property(options,
-                              Roo::keyword("source"),
-                              rect_value(Pixils::Rect{source->x, source->y, source->w, source->h}));
+      Roo::Dict::remove_property(options, Roo::keyword("source"));
+    }
+    else if (source && (!image_background || !Roo::Dict::contains_key(*options, "source")))
+    {
+      Roo::Dict::set_property(
+        options,
+        Roo::keyword("source"),
+        rect_value(Pixils::Rect{source->x, source->y, source->w, source->h}));
     }
     merge_image_options(defaults, options);
     roo_context.call("pixils.render/image!", {prop(tile, "image"), defaults});
@@ -2012,38 +2039,54 @@ namespace Pixils::Tilemap
   } // namespace
 
   Roo::sptr_val render_tile(Roo::Context& roo_context,
-                            const Roo::sptr_val& tileset,
-                            const Roo::sptr_val& tile_ref,
-                            const Roo::sptr_val& render_opts)
+                            Pixils::RenderContext& context,
+                            const Roo::sptr_val& tile,
+                            const Roo::sptr_val& opts)
+  {
+    double zoom = number_prop(opts, "zoom", 1.0);
+    if (!std::isfinite(zoom) || zoom <= 0.0)
+    {
+      throw Roo::TypeError(":zoom must be a positive finite number");
+    }
+    if (nil_value(tile)) return Roo::Constant::NIL;
+
+    Pixils::Rect rect{};
+    auto position = prop(opts, "pos");
+    if (!nil_value(position))
+    {
+      int width = 0;
+      int height = 0;
+      if (!intrinsic_tile_size(context, tile, &width, &height))
+      {
+        throw Roo::TypeError("tile! requires :rect when the tile has no intrinsic size");
+      }
+      const Pixils::Point& point = Roo::obj<Pixils::Point>(*position);
+      rect = Pixils::Rect{point.round_x(),
+                          point.round_y(),
+                          std::max(1, static_cast<int>(std::round(width * zoom))),
+                          std::max(1, static_cast<int>(std::round(height * zoom)))};
+    }
+    else
+    {
+      rect = Roo::obj<Pixils::Rect>(*prop(opts, "rect"));
+      if (rect.w <= 0 || rect.h <= 0)
+        throw Roo::TypeError(":rect must have positive dimensions");
+    }
+
+    auto draw_opts = Roo::Dict::shallow_copy(opts);
+    Roo::Dict::remove_property(draw_opts, Roo::keyword("pos"));
+    Roo::Dict::remove_property(draw_opts, Roo::keyword("rect"));
+    Roo::Dict::remove_property(draw_opts, Roo::keyword("zoom"));
+    draw_tile(roo_context, context, tile, rect, zoom, draw_opts);
+    return Roo::Constant::NIL;
+  }
+
+  Roo::sptr_val resolve_tile(const Roo::sptr_val& tileset,
+                             const Roo::sptr_val& tile_ref)
   {
     auto tilemap = Roo::map({Roo::keyword("tilesets"), Roo::vector({tileset})});
     TileLookup lookup = tile_lookup(tilemap, Roo::Constant::NIL);
-    auto tile = tile_definition(lookup, prop(tileset, "id"), tile_ref);
-    if (nil_value(tile)) return Roo::Constant::NIL;
-
-    std::string type = value_name(prop(tile, "type"));
-    if (type != "sprite" && type != "image") return Roo::Constant::NIL;
-
-    auto options = image_render_options(render_opts);
-    if (type == "sprite")
-    {
-      auto source = prop(tile, "source");
-      auto width = prop(source, "w");
-      auto height = prop(source, "h");
-      bool valid_source = width && height &&
-                          width->type == Roo::Value::Type::NUMBER &&
-                          height->type == Roo::Value::Type::NUMBER &&
-                          width->num().get_int() > 0 && height->num().get_int() > 0;
-      if (valid_source)
-      {
-        Roo::Dict::set_property(options, Roo::keyword("source"), source);
-      }
-      else
-      {
-        Roo::Dict::remove_property(options, Roo::keyword("source"));
-      }
-    }
-    return roo_context.call("pixils.render/image!", {prop(tile, "image"), options});
+    return tile_definition(lookup, prop(tileset, "id"), tile_ref);
   }
 
   bool render_layers(Roo::Context& roo_context,

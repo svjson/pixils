@@ -166,14 +166,23 @@ yet support. It supports ordinary `:data-kind :tile-ref` and `:terrain`
 layers, `:tile-stack` and `:prepared-tile-stack` layers, grid overlays, and
 tile substitutions.
 
-Use `pixils.tilemap.render/tile!` when only a single tile needs to be drawn:
+Use `pixils.tilemap.render/tile!` to draw one tile by reference or from an
+already-resolved definition:
 
-```clojure
+```roo
 (ns game.tile
   (:require [pixils.tilemap.render :as tile-render]))
 
 (tile-render/tile! tileset :wall {:pos {:x 8 :y 8}})
+(tile-render/tile! tile-definition {:rect {:x 8 :y 8 :w 32 :h 32}
+                                    :zoom 2})
 ```
+
+`:pos` draws at the tile's intrinsic size; tiles without one require `:rect`.
+`:rect` is a tile-cell area, so image and sprite content is fitted within it.
+Both forms use the same tile-type behavior, including the background for image
+tiles. An absent reference draws nothing; a supplied invalid definition draws
+the missing-tile marker when its placement has an area.
 
 Use `pixils.tilemap.resources/ensure-render-input-resources!` before rendering
 runtime input that carries resource bundle declarations. It creates only the

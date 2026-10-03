@@ -13,18 +13,21 @@ namespace Pixils::Tilemap::Script
   namespace Function
   {
     /*!
-     * @brief Draw one sprite or image tile from a tileset.
+     * @brief Draw one tile from a definition or a tileset reference.
      *
-     * Numeric references clamp to the tileset. Missing references and other
-     * tile types draw nothing. A valid sprite source rectangle overrides the
-     * render option source rectangle.
+     * The two-argument form accepts a tile definition. The three-argument
+     * form resolves a tile ID or clamped numeric index in a tileset. Both
+     * forms use the same tile drawing rules. Options require exactly one of
+     * `:pos` (natural-size placement) or `:rect` (tile-cell placement).
+     * `:zoom` defaults to 1.
      *
-     * @param tileset Tileset containing tile definitions.
-     * @param tile_ref Tile ID or numeric index.
-     * @param render_opts Image options, a point, or nil.
-     * @return Nil after drawing or skipping the tile.
+     * @param tile Tile definition for the two-argument form.
+     * @param tileset Tileset for the three-argument form.
+     * @param tile_ref Tile ID or numeric index for the three-argument form.
+     * @param opts Placement and drawing options.
+     * @return Nil after drawing or skipping an absent tile.
      */
-    FUNC(RenderTileBang, render_tile);
+    FUNC(RenderTileBang, render_tile, render_tile_ref);
 
     /*!
      * @brief Render selected tilemap layers through the native renderer.
