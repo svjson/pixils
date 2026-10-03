@@ -1,0 +1,25 @@
+(ns pixils.form.fixture.inline-array-editor
+  (:require pixils
+            [pixils.form :as form]
+            [pixils.ui :as ui]))
+
+(defmode inline-array-editor-probe
+  {:style {:width :fill
+           :height :fill}
+   :init (fn [state ctx]
+           {:people [{:name "Ada"}]})
+   :children
+   [(form/make {:schema {:type :object
+                         :fields {:people {:type :array
+                                           :items {:type :object
+                                                   :fields {:name {:type :text}}}}}}
+                :value (ui/bind-state)
+                :mode :live
+                :layout [[:row
+                          [:field :people
+                           {:new-value=> (fn [index] {:name ""})
+                            :item-editor {:layout-ref :selected-person}}]
+                          {:id :selected-person}]]})]
+   :on {:form/change (fn [state event ctx]
+                       (ui/stop-propagation! event)
+                       (-> event :payload :form-value))}})

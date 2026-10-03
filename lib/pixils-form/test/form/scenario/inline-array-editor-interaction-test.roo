@@ -1,0 +1,68 @@
+(ns pixils.form.scenario.inline-array-editor-interaction-test
+  (:require proof.core
+            [proof.syntax :as s]
+            [pixils.test :as px]))
+
+(defun start []
+  "Starts the inline array editor probe."
+  (let [app (px/make-app {:package-root "."
+                          :buffer-width 640
+                          :buffer-height 360
+                          :render-backend false})]
+    (px/eval-file! app "assets/roo/pixils/form/fixture/inline-array-editor.roo")
+    (px/push-mode! app 'inline-array-editor-probe)
+    (px/settle-layout! app)
+    app))
+
+(deftest inline-array-editor/keeps-a-new-draft-until-cancelled
+  (s/given (start))
+
+  (s/when [app]
+    (let [initial-name (-> (px/find-view app "ui/text-input-inner")
+                           :ui-state :value)]
+      (px/click! app (px/find-view-containing app "ui/button" "New"))
+      (px/settle-layout! app)
+      (px/settle-layout! app)
+      (let [draft {:name (-> (px/find-view app "ui/text-input-inner")
+                              :ui-state :value)
+                   :people (:people (px/active-state app))}]
+        (px/click! app (px/find-view-containing app "ui/button" "Cancel"))
+        (px/settle-layout! app)
+        {:initial-name initial-name
+         :draft draft
+         :restored-name (-> (px/find-view app "ui/text-input-inner")
+                            :ui-state :value)
+         :people (:people (px/active-state app))})))
+
+  (s/then [result]
+    (is (= {:initial-name "Ada"
+            :draft {:name ""
+                    :people [{:name "Ada"}]}
+            :restored-name "Ada"
+            :people [{:name "Ada"}]}
+           result))))
+
+(deftest inline-array-editor/saves-a-new-draft-once-and-selects-it
+  (s/given (start))
+
+  (s/when [app]
+    (px/click! app (px/find-view-containing app "ui/button" "New"))
+    (px/settle-layout! app)
+    (px/click! app (px/find-view app "ui/text-input-inner"))
+    (for [key [:b :e :a]]
+      (px/press-key! app key))
+    (px/settle-layout! app)
+    (px/click! app (px/find-view-containing app "ui/button" "Save"))
+    (px/settle-layout! app)
+    (px/settle-layout! app)
+    {:people (:people (px/active-state app))
+     :selected-name (-> (px/find-view app "ui/text-input-inner")
+                        :ui-state :value)
+     :selection (select-keys (:state (px/find-view app "pixils/form-array-control"))
+                             [:new? :selected-index])})
+
+  (s/then [result]
+    (is (= {:people [{:name "Ada"} {:name "bea"}]
+            :selected-name "bea"
+            :selection {:new? false :selected-index 1}}
+           result))))

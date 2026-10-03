@@ -453,6 +453,12 @@
                :state (referenced-item-editor-state state)}))
   state)
 
+(defun set-selection-ui-state! [state ctx]
+  (ui/set-ui-state! ctx
+                    (assoc (-> ctx :view :ui-state)
+                           :new? (:new? state)
+                           :selected-index (:selected-index state))))
+
 (defun emit-array-items-change! [state next-state ctx change]
   (let [change (cond-> change
                  change (assoc :field-id (:field-id state)
@@ -492,11 +498,7 @@
                                           :field-path (:field-path next-state)
                                           :index (:selected-index next-state)
                                           :value (:value next-state)}))
-                             (ui/set-ui-state!
-                              ctx
-                              (assoc (-> ctx :view :ui-state)
-                                     :new? (:new? next-state)
-                                     :selected-index (:selected-index next-state)))
+                             (set-selection-ui-state! next-state ctx)
                              state))))
         :form/add-item (fn [state event ctx]
                          (ui/stop-propagation! event)
@@ -511,6 +513,7 @@
                                  (array-control-state
                                   (accept-referenced-item-editor-state
                                    (form-state/begin-new-state state)))]
+                             (set-selection-ui-state! next-state ctx)
                              (emit-referenced-item-editor-state! next-state ctx)
                              next-state)))
         :form/edit-item (fn [state event ctx]
@@ -541,6 +544,7 @@
                                                   :old-value (unless (:new? payload)
                                                                (nth (:items state) index))
                                                   :value (nth (:items next-state) index)})]
+                                           (set-selection-ui-state! next-state ctx)
                                            (emit-array-items-change!
                                             state
                                             (array-control-state next-state)
@@ -552,6 +556,7 @@
                                (array-control-state
                                 (accept-referenced-item-editor-state
                                  (form-state/save-new-state state)))]
+                           (set-selection-ui-state! next-state ctx)
                            (emit-array-items-change!
                             state
                             next-state
@@ -566,6 +571,7 @@
                                  (array-control-state
                                   (accept-referenced-item-editor-state
                                    (form-state/cancel-new-state state)))]
+                             (set-selection-ui-state! next-state ctx)
                              (emit-referenced-item-editor-state! next-state ctx)
                              next-state))
         :form/delete (fn [state event ctx]
@@ -575,10 +581,10 @@
                              state (assoc state :selected-index index)
                              old-value (when (selected-array-index? state)
                                          (nth (:items state) index))
-                             next-state
-                             (array-control-state
-                              (accept-referenced-item-editor-state
-                               (form-state/delete-state state)))]
+                             next-state (array-control-state
+                                         (accept-referenced-item-editor-state
+                                          (form-state/delete-state state)))]
+                         (set-selection-ui-state! next-state ctx)
                          (emit-array-items-change!
                           state
                           next-state
@@ -589,13 +595,13 @@
                            :value nil})))
         :form/reorder (fn [state event ctx]
                         (ui/stop-propagation! event)
-                        (let [next-state
-                              (array-control-state
-                               (accept-referenced-item-editor-state
-                                (form-state/move-item-state
-                                 state
-                                 (-> event :payload :from-index)
-                                 (-> event :payload :to-index))))]
+                        (let [next-state (array-control-state
+                                          (accept-referenced-item-editor-state
+                                           (form-state/move-item-state
+                                            state
+                                            (-> event :payload :from-index)
+                                            (-> event :payload :to-index))))]
+                        (set-selection-ui-state! next-state ctx)
                         (emit-array-items-change!
                          state
                          next-state
