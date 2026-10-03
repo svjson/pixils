@@ -8,6 +8,7 @@
             [pixils.ui.tab-panel :as tabs]
             [pixils.tilemap.projection :as projection]
             [pixils.tilemap.project.model :as data]
+            [pixils.tilemap.render :as t]
             [pixils.tilemap.renderer :as tilemap-renderer]
             [tilemap-editor.view.tilemap.renderer :as tr]
             [tilemap-editor.view.terrains.editor-panel.terrain.rule-editors.manual-editor.editor
@@ -173,10 +174,10 @@
 
 (defun terrain-standard-transition-preview-draw-tile [tile]
   (let [size (terrain-standard-transition-preview-size tile)]
-    (if (and (= (:type tile) :transition-mask) size)
-      (assoc (assoc tile :size size)
-             :image (terrain-standard-transition-preview-image-id tile size))
-      tile)))
+    (cond-> tile
+      (and (= (:type tile) :transition-mask) size)
+      (assoc :size size
+             :image (terrain-standard-transition-preview-image-id tile size)))))
 
 (defun draw-terrain-standard-transition-preview-tile! [tile rect]
   (let [preview-tile (terrain-standard-transition-preview-draw-tile tile)
@@ -187,11 +188,11 @@
                  preview-tile
                  size))]
     (when base
-      (tilemap-renderer/draw-tile! base rect nil 1))
+      (t/tile! base {:rect rect}))
     (if (and image
              (tilemap-renderer/transition-image-exists? image))
       (r/image! image {:target rect})
-      (tilemap-renderer/draw-tile! preview-tile rect nil 1))))
+      (t/tile! preview-tile {:rect rect}))))
 
 (defun draw-terrain-standard-transition-preview! [state mask-ref rect]
   (if-let [tile (terrain-standard-transition-preview-tile state mask-ref)]
@@ -241,10 +242,16 @@
                        terrain-standard-slot-border-color)})))
 
 (defun emit-standard-role-mutation!
-  "Transforms and emits a standard-role output mutation. `state` identifies
-  the setup, role, and opposing selection, `ctx` supplies the emitting view,
-  `path` selects the output field, and `value` is its replacement. Returns
-  nil."
+  "Transforms and emits a standard-role output mutation.
+
+   Args:
+   - `state`: Setup, role, and opposing selection.
+   - `ctx`: View emitting the mutation.
+   - `path`: Output field to replace.
+   - `value`: Replacement for the selected field.
+
+   Returns:
+   Nil."
   [state ctx path value]
   (let [next-state
         (case path
