@@ -12,7 +12,7 @@
 ;; Property-set workspace interaction
 
 (deftest workspace/adds-a-property-set-to-a-blank-project
-  [[project project/blank]]
+  [[project blank-project]]
   (s/given
     (test-app/make {:project project}))
 
@@ -31,7 +31,7 @@
     (is (ws/shows-list-item? app "Property Set"))))
 
 (deftest workspace/adds-the-first-property
-  [[project project/empty-property-set]]
+  [[project project-with-empty-property-set]]
   (s/given
     (test-app/make {:project project}))
 
@@ -53,7 +53,7 @@
     (is (ws/shows-list-item? app "Property"))))
 
 (deftest workspace/edits-an-existing-property
-  [[project project/property]]
+  [[project project-with-property]]
   (s/given
     (test-app/make {:project project}))
 
@@ -74,7 +74,7 @@
     (is (ws/shows-list-item? app "passable"))))
 
 (deftest workspace/adds-an-enum-value-to-an-existing-property
-  [[project project/enum-property]]
+  [[project project-with-enum-property]]
   (s/given
     (test-app/make {:project project}))
 

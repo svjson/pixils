@@ -25,7 +25,7 @@
       candidate)))
 
 (defun item-id-exists-except? [items id exclude-index]
-  (not-empty? (filter (for-indexed [index item (or items [])]
+  (not-empty? (filter (for-indexed [index item items]
                       {:index index
                        :id (:id item)})
                     (fn [entry]
@@ -43,8 +43,9 @@
       candidate)))
 
 (defun id-from-input [items value exclude-index]
-  (unless (blank? value)
-    (unique-id-from-except items (kebab-case value) exclude-index nil)))
+  (let [text (unless (nil? value) (keyword-label value))]
+    (unless (blank? text)
+      (unique-id-from-except items (kebab-case text) exclude-index nil))))
 
 (defun unique-property-set-id [property-sets]
   (unique-id-from property-sets "property-set" nil))
@@ -84,14 +85,12 @@
 
 (defun property-set-from-input [property-sets id label]
   (let [property-set (make-property-set property-sets)
-        requested-id (if (blank? id)
-                       (keyword-label (:id property-set))
-                       id)
         requested-label (if (blank? label)
                           (:label property-set)
                           label)]
     (assoc property-set
-           :id (id-from-input property-sets requested-id nil)
+           :id (or (id-from-input property-sets id nil)
+                   (:id property-set))
            :label requested-label)))
 
 (defun add-property-set-with-id [state id label]
@@ -103,7 +102,7 @@
            :selected-property-definition-index nil)))
 
 (defun property-set-label-by-index [state index]
-  (let [property-set (nth (or (:property-sets state) []) index)]
+  (let [property-set (nth (:property-sets state) index)]
     (or (:label property-set)
         (keyword-label (:id property-set)))))
 
@@ -214,24 +213,21 @@
 
 (defun property-from-input [properties id label]
   (let [property (make-property properties)
-        requested-id (if (blank? id)
-                       (keyword-label (:id property))
-                       id)
         requested-label (if (blank? label)
                           (:label property)
                           label)]
     (assoc property
-           :id (id-from-input properties requested-id nil)
+           :id (or (id-from-input properties id nil)
+                   (:id property))
            :label requested-label)))
 
 (defun add-property-definition-with-id [state id label]
   (if-let [path (selected-property-set-path state)]
     (let [properties (get-in state (append path :properties) [])
           property (property-from-input properties id label)]
-      (assoc (assoc-in state
-                       (append path :properties)
-                       (append properties property))
-             :selected-property-definition-index (count properties)))
+      (-> state
+          (assoc-in (append path :properties) (append properties property))
+          (assoc :selected-property-definition-index (count properties))))
     state))
 
 (defun property-value-label [value]
@@ -317,7 +313,7 @@
                                                  property-set-ids
                                                  property-id)
         value (data/normalize-property-value value property)
-        values (assoc (or (:properties target) {}) property-id value)
+        values (assoc (:properties target) property-id value)
         sparse (data/sparse-property-values property-sets
                                             property-set-ids
                                             {}
@@ -373,7 +369,7 @@
                                                    property-set-ids
                                                    (:properties tileset)
                                                    {})
-          values (assoc (get-in state (append path :properties) {})
+          values (assoc (get-in state (append path :properties))
                         property-id
                         value)
           sparse (data/sparse-property-values (:property-sets state)
@@ -400,7 +396,7 @@
                                                    property-set-ids
                                                    (:properties terrain-set)
                                                    {})
-          values (assoc (get-in state (append path :properties) {})
+          values (assoc (get-in state (append path :properties))
                         property-id
                         value)
           sparse (data/sparse-property-values (:property-sets state)

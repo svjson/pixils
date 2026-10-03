@@ -8,11 +8,11 @@
    :version data/project-format-version
    :resources data/project-resources})
 
-(fixture/deffixture project/blank
+(fixture/deffixture blank-project
   {}
   (data/normalize-project-document base-project))
 
-(fixture/deffixture project/empty-property-set
+(fixture/deffixture project-with-empty-property-set
   {}
   (data/normalize-project-document
    (assoc base-project
@@ -20,7 +20,7 @@
                            :label "Movement"
                            :properties []}])))
 
-(fixture/deffixture project/property
+(fixture/deffixture project-with-property
   {}
   (data/normalize-project-document
    (assoc base-project
@@ -31,7 +31,7 @@
                                          :type :any
                                          :default nil}]}])))
 
-(fixture/deffixture project/enum-property
+(fixture/deffixture project-with-enum-property
   {}
   (data/normalize-project-document
    (assoc base-project
