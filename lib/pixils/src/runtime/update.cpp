@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <utility>
 #include <roo/runtime.h>
 #include <roo/runtime/dict.h>
 #include <roo/runtime/seq.h>
@@ -203,83 +204,17 @@ namespace Pixils::Runtime
       return std::nullopt;
     }
 
-    void execute_update_plan(
-      Session& session,
-      const UpdateCompositionPlan& plan,
-      const Point& mouse_pos,
-      const std::optional<ScopedInteractionTarget>& interaction_target)
+    void relay_events(Session& session,
+                      const UpdateCompositionPlan& plan,
+                      std::vector<CustomEvent> events,
+                      size_t first_frame)
     {
-      std::vector<CustomEvent> emitted_events;
-      for (auto it = plan.frames.rbegin(); it != plan.frames.rend(); ++it)
-      {
-        if (it->participation != UpdateParticipation::FULL) continue;
-
-        View& root = *it->owner_root;
-        Roo::sptr_val_v args = session.hook_args.update_args;
-        auto parent_state = root.state;
-        emitted_events = UI::process_view_events(root,
-                                                 &parent_state,
-                                                 nullptr,
-                                                 args.back(),
-                                                 emitted_events,
-                                                 session.roo_runtime);
-        args[0] = root.state;
-        if (root.definition->update &&
-            root.definition->update->type != Roo::Value::Type::NIL)
-        {
-          root.set_state_if_changed(Runtime::invoke_hook(session.roo_runtime,
-                                                         it->owner_root,
-                                                         root.definition->update,
-                                                         args,
-                                                         root.state));
-        }
-        session.mode_stack.update_state(root.state, it->mode_offset);
-        root.drain_events(emitted_events);
-      }
-
-      UI::MouseState empty_mouse_state;
-      for (auto it = plan.frames.rbegin(); it != plan.frames.rend(); ++it)
-      {
-        if (it->participation != UpdateParticipation::SCOPED) continue;
-
-        for (auto& scope : *it->scopes)
-        {
-          if (!belongs_to_root(scope, it->owner_root)) continue;
-          if (interaction_target && interaction_target->scope->view == scope) continue;
-
-          UI::MouseState* scope_mouse_state = nullptr;
-          auto interaction_scope =
-            std::find_if(it->composition->interaction_pass.begin(),
-                         it->composition->interaction_pass.end(),
-                         [&](const auto& candidate) { return candidate.view == scope; });
-          if (interaction_scope != it->composition->interaction_pass.end())
-          {
-            scope_mouse_state = &interaction_scope->mouse_state;
-          }
-
-          UI::update_view_tree(scope,
-                               scope_mouse_state ? *scope_mouse_state : empty_mouse_state,
-                               *it->focus_state,
-                               mouse_pos,
-                               session.hook_args,
-                               session.roo_runtime);
-          push_scope_state_to_root(scope, session.roo_runtime);
-        }
-        session.mode_stack.update_state(it->owner_root->state, it->mode_offset);
-      }
-    }
-
-    void relay_events(Session& session, const UpdateCompositionPlan& plan)
-    {
-      if (plan.frames.empty()) return;
-
-      std::vector<CustomEvent> events;
-      session.active_mode->drain_events(events);
       if (events.empty()) return;
 
       auto context = session.hook_args.update_args[1];
-      for (auto& frame : plan.frames)
+      for (size_t index = first_frame; index < plan.frames.size(); ++index)
       {
+        auto& frame = plan.frames[index];
         if (frame.participation == UpdateParticipation::FULL)
         {
           events = UI::process_view_events(*frame.owner_root,
@@ -308,6 +243,97 @@ namespace Pixils::Runtime
         }
         session.mode_stack.update_state(frame.owner_root->state, frame.mode_offset);
         if (events.empty()) break;
+      }
+    }
+
+    std::vector<CustomEvent> bubble_scope_events(const std::shared_ptr<View>& scope,
+                                                 const std::shared_ptr<View>& owner_root,
+                                                 Roo::sptr_val& context,
+                                                 Roo::Runtime& runtime)
+    {
+      std::vector<CustomEvent> events;
+      scope->drain_events(events);
+      if (events.empty() || scope == owner_root) return events;
+
+      for (View* receiver = scope->parent; receiver; receiver = receiver->parent)
+      {
+        View* parent = receiver->parent;
+        events = UI::process_view_events(*receiver,
+                                         parent ? &parent->state : nullptr,
+                                         parent,
+                                         context,
+                                         events,
+                                         runtime);
+        receiver->drain_events(events);
+        if (receiver == owner_root.get() || events.empty()) break;
+      }
+      return events;
+    }
+
+    void execute_update_plan(
+      Session& session,
+      const UpdateCompositionPlan& plan,
+      const Point& mouse_pos,
+      const std::optional<ScopedInteractionTarget>& interaction_target)
+    {
+      for (size_t index = plan.frames.size(); index-- > 0;)
+      {
+        auto& frame = plan.frames[index];
+        if (frame.participation != UpdateParticipation::FULL) continue;
+
+        View& root = *frame.owner_root;
+        Roo::sptr_val_v args = session.hook_args.update_args;
+        args[0] = root.state;
+        if (root.definition->update &&
+            root.definition->update->type != Roo::Value::Type::NIL)
+        {
+          root.set_state_if_changed(Runtime::invoke_hook(session.roo_runtime,
+                                                         frame.owner_root,
+                                                         root.definition->update,
+                                                         args,
+                                                         root.state));
+        }
+        session.mode_stack.update_state(root.state, frame.mode_offset);
+        std::vector<CustomEvent> emitted_events;
+        root.drain_events(emitted_events);
+        relay_events(session, plan, std::move(emitted_events), index + 1);
+      }
+
+      UI::MouseState empty_mouse_state;
+      for (size_t index = plan.frames.size(); index-- > 0;)
+      {
+        auto& frame = plan.frames[index];
+        if (frame.participation != UpdateParticipation::SCOPED) continue;
+
+        for (auto& scope : *frame.scopes)
+        {
+          if (!belongs_to_root(scope, frame.owner_root)) continue;
+          if (interaction_target && interaction_target->scope->view == scope) continue;
+
+          UI::MouseState* scope_mouse_state = nullptr;
+          auto interaction_scope =
+            std::find_if(frame.composition->interaction_pass.begin(),
+                         frame.composition->interaction_pass.end(),
+                         [&](const auto& candidate) { return candidate.view == scope; });
+          if (interaction_scope != frame.composition->interaction_pass.end())
+          {
+            scope_mouse_state = &interaction_scope->mouse_state;
+          }
+
+          UI::update_view_tree(scope,
+                               scope_mouse_state ? *scope_mouse_state : empty_mouse_state,
+                               *frame.focus_state,
+                               mouse_pos,
+                               session.hook_args,
+                               session.roo_runtime);
+          push_scope_state_to_root(scope, session.roo_runtime);
+          auto events = bubble_scope_events(scope,
+                                            frame.owner_root,
+                                            session.hook_args.update_args[1],
+                                            session.roo_runtime);
+          session.mode_stack.update_state(frame.owner_root->state, frame.mode_offset);
+          relay_events(session, plan, std::move(events), index + 1);
+        }
       }
     }
 
@@ -378,8 +404,25 @@ namespace Pixils::Runtime
                                                   *scoped_target->focus_state,
                                                   mouse_pos);
         push_scope_state_to_root(scoped_target->scope->view, roo_runtime);
+        auto scope_events = bubble_scope_events(scoped_target->scope->view,
+                                                scoped_target->owner_root,
+                                                hook_args.update_args[1],
+                                                roo_runtime);
         mode_stack.update_state(scoped_target->owner_root->state,
                                 scoped_target->mode_offset);
+        auto frame = std::find_if(update_plan.frames.begin(),
+                                  update_plan.frames.end(),
+                                  [&](const UpdateFrame& candidate)
+                                  {
+                                    return candidate.owner_root == scoped_target->owner_root;
+                                  });
+        if (frame != update_plan.frames.end())
+        {
+          relay_events(*this,
+                       update_plan,
+                       std::move(scope_events),
+                       static_cast<size_t>(frame - update_plan.frames.begin()) + 1);
+        }
         mouse_state = scoped_target->scope->mouse_state;
       }
       else
@@ -419,7 +462,12 @@ namespace Pixils::Runtime
         }
       }
     }
-    relay_events(*this, update_plan);
+    if (!update_plan.frames.empty())
+    {
+      std::vector<CustomEvent> events;
+      active_mode->drain_events(events);
+      relay_events(*this, update_plan, std::move(events), 0);
+    }
     execute_update_plan(*this, update_plan, mouse_pos, scoped_target);
     this->hook_args.update_state(active_mode->state);
   }

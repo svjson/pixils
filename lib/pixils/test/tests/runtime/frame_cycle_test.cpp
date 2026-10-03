@@ -225,6 +225,114 @@ TEST_F(FrameCycleTest, three_deep_update_composition_preserves_underlying_frame_
   expect_active_frame_state(session, "bottom-mode", "bottom", "updated?");
 }
 
+TEST_F(FrameCycleTest, underlying_update_event_bubbles_once_without_self_delivery)
+{
+  runtime.eval(R"(
+    (pixils/defmode root-mode
+      {:init (fn [state ctx] {:received 0
+                              :seen-during-update 0})
+       :update (fn [state ctx]
+                 (assoc state :seen-during-update (:received state)))
+       :on {:signal (fn [state event ctx]
+                      (do (pixils.ui/emit! (:view ctx) :signal nil)
+                          (assoc state :received (inc (:received state)))))}})
+    (pixils/defmode middle-mode
+      {:init (fn [state ctx] {:emitted? false
+                              :self-received 0})
+       :update (fn [state ctx]
+                 (do (unless (:emitted? state)
+                       (pixils.ui/emit! (:view ctx) :signal nil))
+                     (assoc state :emitted? true)))
+       :on {:signal (fn [state event ctx]
+                      (assoc state :self-received (inc (:self-received state))))}})
+    (pixils/defmode active-mode
+      {:init (fn [state ctx] {:received 0})
+       :on {:signal (fn [state event ctx]
+                      (assoc state :received (inc (:received state))))}})
+  )");
+
+  session.push_mode("root-mode", Roo::Constant::NIL);
+  session.push_mode("middle-mode", Roo::Constant::NIL,
+                    runtime.eval("{:compose {:update :pass}}"));
+  session.push_mode("active-mode", Roo::Constant::NIL,
+                    runtime.eval("{:compose {:update :pass}}"));
+
+  session.update_mode();
+
+  auto root = session.ctx_stack[0];
+  auto middle = session.ctx_stack[1];
+  EXPECT_EQ(root->state->to_string(), "{:received 1 :seen-during-update 0}");
+  EXPECT_EQ(middle->state->to_string(), "{:emitted? true :self-received 0}");
+  EXPECT_EQ(session.active_mode->state->to_string(), "{:received 0}");
+
+  session.update_mode();
+  EXPECT_EQ(root->state->to_string(), "{:received 1 :seen-during-update 1}");
+}
+
+TEST_F(FrameCycleTest, scoped_underlying_update_event_bubbles_through_owner_and_frames)
+{
+  runtime.eval(R"(
+    (pixils/defmode root-mode
+      {:init (fn [state ctx] {:received 0})
+       :on {:signal (fn [state event ctx]
+                      (assoc state :received (inc (:received state))))}})
+    (pixils/defcomponent scope-component
+      {:init (fn [state ctx] {:updates 0
+                              :emitted? false
+                              :self-received 0})
+       :update (fn [state ctx]
+                 (do (when (and (> (:updates state) 0)
+                                (not (:emitted? state)))
+                       (pixils.ui/emit! (:view ctx) :signal nil))
+                     (assoc (assoc state :updates (inc (:updates state)))
+                            :emitted? (> (:updates state) 0))))
+       :on {:signal (fn [state event ctx]
+                      (assoc state :self-received (inc (:self-received state))))}})
+    (pixils/defmode owner-mode
+      {:init (fn [state ctx] {:pushed? false
+                              :received 0
+                              :scope {:updates 0
+                                      :emitted? false
+                                      :self-received 0}})
+       :update (fn [state ctx]
+                 (do (unless (:pushed? state)
+                       (pixils/push-mode! 'popup-mode {}
+                                          {:compose {:update {:pass [{:view (head (pixils.ui/children ctx))}]}}}))
+                     (assoc state :pushed? true)))
+       :on {:signal (fn [state event ctx]
+                      (assoc state :received (inc (:received state))))}
+       :children [{:component 'scope-component
+                   :id "scope"
+                   :state (pixils.ui/bind-state :scope)}]})
+    (pixils/defmode popup-mode
+      {:init (fn [state ctx] {:received 0})
+       :on {:signal (fn [state event ctx]
+                      (assoc state :received (inc (:received state))))}})
+  )");
+
+  session.push_mode("root-mode", Roo::Constant::NIL);
+  session.push_mode("owner-mode", Roo::Constant::NIL,
+                    runtime.eval("{:compose {:update :pass}}"));
+  session.update_mode();
+  ASSERT_TRUE(session.process_messages());
+  ASSERT_EQ(session.active_mode->definition->name, "popup-mode");
+
+  session.update_mode();
+
+  auto root = session.ctx_stack[0];
+  auto owner = session.ctx_stack[1];
+  auto scope = owner->children[0];
+  EXPECT_EQ(root->state->to_string(), "{:received 1}");
+  EXPECT_EQ(Roo::Dict::get_property(owner->state, Roo::keyword("received"))->num().get_int(),
+            1);
+  EXPECT_EQ(scope->state->to_string(),
+            "{:updates 2 :emitted? true :self-received 0}");
+  EXPECT_EQ(session.active_mode->state->to_string(), "{:received 0}");
+
+  session.update_mode();
+  EXPECT_EQ(root->state->to_string(), "{:received 1}");
+}
+
 TEST_F(FrameCycleTest, push_time_full_update_pass_updates_the_underlying_frame)
 {
   runtime.eval(R"(
