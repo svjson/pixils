@@ -18,9 +18,9 @@
                                   :gap 10}}
                  :state (showcase-state/bindings)
                  :children [(list-box/make {:options showcase-state/list-options
-                                             :selected-indices (ui/bind-state :list-selected)
-                                             :multi-select? true
-                                             :style {:visible-rows 5}})
+                                            :selected-indices (ui/bind-state :list-selected)
+                                            :multi-select? true
+                                            :style {:visible-rows 5}})
                             (list-box/make {:options (ui/bind-state :list-reorder-options)
                                             :selected-indices [0]
                                             :reorderable? true

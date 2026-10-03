@@ -25,9 +25,24 @@
   (s/then [{:keys [bottom-border surrounding-surface]}]
     (is (not= surrounding-surface bottom-border))))
 
+(deftest make/sizes-list-box-for-selected-theme
+  (s/when []
+    (for [theme ['pixils/windows-3 'pixils/windows-95]]
+      (let [app (fixture/open-tab! (fixture/start! {:render-backend true
+                                                   :theme theme})
+                                   :lists)]
+        (-> (nth (px/find-views app "ui/list-box") 1)
+            :bounds
+            :w))))
+
+  (s/then [widths]
+    (is (> (head widths) 0))
+    (is (> (nth widths 1) 0))
+    (is (not= (head widths) (nth widths 1)))))
+
 (deftest make/selects-a-list-row-from-its-lower-edge
   (s/given
-    (fixture/open-tab! (fixture/start! {}) :lists))
+    (fixture/open-tab! (fixture/start! {:render-backend true}) :lists))
 
   (s/when [app]
     (let [row (px/find-view-containing app
@@ -48,7 +63,7 @@
 
 (deftest make/selects-a-list-row-from-its-upper-edge
   (s/given
-    (fixture/open-tab! (fixture/start! {}) :lists))
+    (fixture/open-tab! (fixture/start! {:render-backend true}) :lists))
 
   (s/when [app]
     (let [row (px/find-view-containing app
@@ -69,7 +84,7 @@
 
 (deftest make/maintains-independent-list-box-selection
   (s/given
-    (fixture/open-tab! (fixture/start! {}) :lists))
+    (fixture/open-tab! (fixture/start! {:render-backend true}) :lists))
 
   (s/when [app]
     (px/click! app
@@ -96,7 +111,7 @@
 
 (deftest make/reorders-list-rows-by-dragging
   (s/given
-    (fixture/open-tab! (fixture/start! {}) :lists))
+    (fixture/open-tab! (fixture/start! {:render-backend true}) :lists))
 
   (s/when [app]
     (let [list-box (nth (px/find-views app "ui/list-box") 1)

@@ -16,24 +16,24 @@
                    :items [{:label "&Light"
                             :action :showcase/theme
                             :payload {:theme 'pixils/windows-3
-                                      :variant :light
-                                      :label "Windows 3 Light"}}
+                                      :label "Windows 3 Light"
+                                      :variant :light}}
                            {:label "&Dark"
                             :action :showcase/theme
                             :payload {:theme 'pixils/windows-3
-                                      :variant :dark
-                                      :label "Windows 3 Dark"}}]}
+                                      :label "Windows 3 Dark"
+                                      :variant :dark}}]}
                   {:label "Windows &95"
                    :items [{:label "&Light"
                             :action :showcase/theme
                             :payload {:theme 'pixils/windows-95
-                                      :variant :light
-                                      :label "Windows 95 Light"}}
+                                      :label "Windows 95 Light"
+                                      :variant :light}}
                            {:label "&Dark"
                             :action :showcase/theme
                             :payload {:theme 'pixils/windows-95
-                                      :variant :dark
-                                      :label "Windows 95 Dark"}}]}
+                                      :label "Windows 95 Dark"
+                                      :variant :dark}}]}
                   {:label "&Classic Blue"
                    :action :showcase/theme
                    :payload {:theme 'pixils/classic-blue
