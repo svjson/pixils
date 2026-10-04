@@ -1,13 +1,14 @@
 {:name pixils-test
  :version "0.1.0"
  :description "Pixils test support package."
- :dependencies {pixils "0.1.0"
-                proof "0.1.0"}
- :load-roots ["src" "test"]
+ :dependencies {pixils "0.1.0"}
+ :load-roots ["src"]
  :namespace-roots {pixils.test "src"}
  :native-libraries [{:name "pixils-test-native"
                      :version "0.1.0"
                      :path "native"
                      :namespaces [pixils.test.runtime.native]}]
+ :dev {:dependencies {proof "0.1.0"}
+       :namespace-roots {pixils.test "test"}}
  :entry-points []
  :config {proof {:test-roots ["test"]}}}
