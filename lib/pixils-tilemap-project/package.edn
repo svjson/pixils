@@ -2,10 +2,11 @@
  :version "0.1.0"
  :description "Pixils tilemap project document model."
  :dependencies {pixils-tilemap "0.1.0"
-                zoology "0.1.0"
-                proof "0.1.0"}
+                zoology "0.1.0"}
  :load-roots ["src"]
- :namespace-roots {pixils.tilemap.project ["src" "test"]}
+ :namespace-roots {pixils.tilemap.project ["src"]}
+ :dev {:dependencies {proof "0.1.0"}
+       :namespace-roots {pixils.tilemap.project ["test"]}}
  :config {proof {:test-roots ["test"]}}
  :entry-points []
  :test-entry-points []}
