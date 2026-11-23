@@ -1379,10 +1379,11 @@ namespace Pixils::Tilemap
     }
   }
 
-  TileDim transition_tile_size(const Pixils::Rect& rect, double zoom)
+  TileDim transition_canvas_size(const Roo::sptr_val& tile)
   {
-    return TileDim{std::max(1, static_cast<int>(std::round(rect.w / zoom))),
-                   std::max(1, static_cast<int>(std::round(rect.h / zoom)))};
+    auto size = prop(prop(tile, "mask-source"), "size");
+    if (nil_value(size)) size = prop(tile, "size");
+    return tile_dim_value(size, 0);
   }
 
   void draw_transition_mask_tile(Pixils::RenderContext& rc,
@@ -1397,10 +1398,9 @@ namespace Pixils::Tilemap
       draw_tile(rc, base, rect, zoom);
     }
 
-    SDL_Texture* image = ensure_transition_overlay_texture(
-      rc,
-      tile,
-      transition_tile_size(rect, zoom <= 0.0 ? 1.0 : zoom));
+    SDL_Texture* image = ensure_transition_overlay_texture(rc,
+                                                           tile,
+                                                           transition_canvas_size(tile));
     if (image)
     {
       SDL_Rect dest = rect.to_SDL_rect();
@@ -1443,10 +1443,9 @@ namespace Pixils::Tilemap
       draw_tile(rc, base, rect, zoom);
     }
 
-    SDL_Texture* image = ensure_transition_overlay_texture(
-      rc,
-      tile,
-      transition_tile_size(rect, zoom <= 0.0 ? 1.0 : zoom));
+    SDL_Texture* image = ensure_transition_overlay_texture(rc,
+                                                           tile,
+                                                           transition_canvas_size(tile));
     if (image)
     {
       draw_texture_tile_with_options(roo_context, rc, tile, rect, false, zoom, render_opts);

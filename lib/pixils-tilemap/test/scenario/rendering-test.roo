@@ -265,6 +265,41 @@
                                {:rect {:x 1 :y 1 :w 4 :h 4}}
                                [{:x 2 :y 2}]))))
 
+(deftest tile!/composes-transition-at-source-canvas-size
+  (let [tile {:type :transition-mask
+              :image :tilemap-rendering/transition-size
+              :size {:w 4 :h 4}
+              :mask-source {:size {:w 6 :h 3}}
+              :overlay {:tile-definition {:type :color
+                                          :color {:r 239 :g 71 :b 111 :a 255}}}}
+        dimensions (for [opts [{:rect {:x 0 :y 0 :w 2 :h 2}
+                                :zoom 1}
+                               {:rect {:x 0 :y 0 :w 8 :h 8}
+                                :zoom 2}
+                               {:rect {:x 0 :y 0 :w 8 :h 8}
+                                :zoom 1}]]
+                     (let [app (px/make-app {:package-root "."
+                                             :buffer-width 8
+                                             :buffer-height 8})]
+                       (px/eval!
+                        app
+                        "(ns pixils.tilemap.scenario.transition-size-probe
+                           (:require pixils
+                                     [pixils.tilemap.render :as r]))
+
+                         (pixils/defmode transition-size-probe
+                           {:render (fn [state _ctx]
+                                      (r/tile! (:tile state) (:opts state)))})")
+                       (px/push-mode-with-state! app 'transition-size-probe
+                                                 {:tile tile
+                                                  :opts opts})
+                       (px/render! app)
+                       {:w (px/eval! app
+                                     "(pixils.image/width :tilemap-rendering/transition-size)")
+                        :h (px/eval! app
+                                     "(pixils.image/height :tilemap-rendering/transition-size)")}))]
+    (is (= [{:w 6 :h 3} {:w 6 :h 3} {:w 6 :h 3}] dimensions))))
+
 (deftest tile!/marks-invalid-definitions
   (is (= [{:r 255 :g 0 :b 255 :a 255}]
          (rendered-tile-colors {:tile {:type :unknown}}
