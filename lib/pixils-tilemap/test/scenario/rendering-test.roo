@@ -680,6 +680,25 @@
           {:offset {:x 4 :y 0}}
           [{:x 2 :y 2}]))))
 
+(deftest render-layers!/places-map-at-target-rect-origin
+  (is (= [{:r 0 :g 0 :b 0 :a 255}
+          {:r 45 :g 137 :b 239 :a 255}
+          {:r 45 :g 137 :b 239 :a 255}
+          {:r 0 :g 0 :b 0 :a 255}]
+         (rendered-colors
+          {:width 1
+           :height 1
+           :tile-size {:w 2 :h 2}
+           :tilesets [{:id :world
+                       :tiles [{:id :floor
+                                :type :color
+                                :color {:r 45 :g 137 :b 239 :a 255}}]}]
+           :layers [{:data-kind :tile-ref
+                     :tileset :world
+                     :tiles [[:floor]]}]}
+          {:target-rect {:x 2 :y 3 :w 2 :h 2}}
+          [{:x 1 :y 3} {:x 2 :y 3} {:x 3 :y 4} {:x 4 :y 3}]))))
+
 (deftest render-layers!/renders-qualified-tile-ref
   (is (= [{:r 244 :g 180 :b 0 :a 255}]
          (rendered-colors

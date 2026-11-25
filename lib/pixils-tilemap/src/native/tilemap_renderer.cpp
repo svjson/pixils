@@ -1,3 +1,6 @@
+#include "tilemap_renderer.h"
+#include "tilemap_viewport.h"
+
 #include <pixils/asset/registry.h>
 #include <pixils/binding/color_namespace.h>
 #include <pixils/binding/pixils_namespace.h>
@@ -117,73 +120,6 @@ namespace Pixils::Tilemap
                         int_prop(map, "h", 0)};
   }
 
-  std::optional<Pixils::Rect> optional_rect_prop(const Roo::sptr_val& map,
-                                                 const std::string& key)
-  {
-    auto value = prop(map, key);
-    if (nil_value(value)) return std::nullopt;
-    if (value->type != Roo::Value::Type::MAP)
-    {
-      throw Roo::TypeError(":" + key + " must be a rect map");
-    }
-    return rect_from_map(value);
-  }
-
-  Pixils::Rect intersect_clip_rect(const std::optional<Pixils::Rect>& current,
-                                   const Pixils::Rect& requested)
-  {
-    if (!current) return requested;
-
-    int x1 = std::max(current->x, requested.x);
-    int y1 = std::max(current->y, requested.y);
-    int x2 = std::min(current->x + current->w, requested.x + requested.w);
-    int y2 = std::min(current->y + current->h, requested.y + requested.h);
-
-    return Pixils::Rect{x1, y1, std::max(0, x2 - x1), std::max(0, y2 - y1)};
-  }
-
-  int ceil_positive_div(int value, int divisor)
-  {
-    value = std::max(0, value);
-    int q = value / divisor;
-    return q * divisor == value ? q : q + 1;
-  }
-
-  struct AxisRange
-  {
-    int start = 0;
-    int end = 0;
-  };
-
-  AxisRange render_axis_range(int size, int offset, int tile_size, int max_count)
-  {
-    if (size <= 0 || tile_size <= 0 || max_count <= 0) return {};
-
-    int start = std::max(0, std::min(max_count, std::max(0, offset) / tile_size));
-    int end = std::max(0, std::min(max_count, ceil_positive_div(size + offset, tile_size)));
-    return AxisRange{start, std::max(start, end)};
-  }
-
-  struct RenderRanges
-  {
-    AxisRange x;
-    AxisRange y;
-  };
-
-  struct DrawRangePadding
-  {
-    int left = 0;
-    int right = 0;
-    int top = 0;
-    int bottom = 0;
-  };
-
-  struct TileDim
-  {
-    int w = 16;
-    int h = 16;
-  };
-
   struct FloatRect
   {
     double x = 0.0;
@@ -214,96 +150,6 @@ namespace Pixils::Tilemap
                      std::max(1, int_prop(value, "h", fallback))};
     }
     throw Roo::TypeError(":tile-size must be a number or dimension map");
-  }
-
-  struct RenderInput
-  {
-    int map_width = 0;
-    int map_height = 0;
-    TileDim tile_size;
-    double zoom = 1.0;
-    Pixils::Rect target_rect{0, 0, 0, 0};
-    bool has_target_rect = false;
-    Pixils::Rect offset{0, 0, 0, 0};
-    Pixils::Rect render_offset{0, 0, 0, 0};
-    RenderRanges ranges;
-  };
-
-  TileDim scaled_tile_size(const RenderInput& input)
-  {
-    return TileDim{
-      std::max(1, static_cast<int>(std::round(input.tile_size.w * input.zoom))),
-      std::max(1, static_cast<int>(std::round(input.tile_size.h * input.zoom)))};
-  }
-
-  double scaled_tile_width(const RenderInput& input)
-  {
-    return static_cast<double>(input.tile_size.w) * input.zoom;
-  }
-
-  double scaled_tile_height(const RenderInput& input)
-  {
-    return static_cast<double>(input.tile_size.h) * input.zoom;
-  }
-
-  bool effectively_integer(double value)
-  {
-    return std::abs(value - std::round(value)) < 0.000001;
-  }
-
-  bool has_fractional_scaled_tile_size(const RenderInput& input)
-  {
-    return !effectively_integer(scaled_tile_width(input)) ||
-           !effectively_integer(scaled_tile_height(input));
-  }
-
-  double integer_scaled_tile_zoom(const RenderInput& input)
-  {
-    double width_zoom =
-      std::ceil(scaled_tile_width(input)) / static_cast<double>(input.tile_size.w);
-    double height_zoom =
-      std::ceil(scaled_tile_height(input)) / static_cast<double>(input.tile_size.h);
-    return std::max(width_zoom, height_zoom);
-  }
-
-  RenderRanges render_ranges(const RenderInput& input)
-  {
-    TileDim size = scaled_tile_size(input);
-    Pixils::Rect rect =
-      input.has_target_rect
-        ? input.target_rect
-        : Pixils::Rect{0, 0, input.map_width * size.w, input.map_height * size.h};
-    return RenderRanges{render_axis_range(rect.w, input.offset.x, size.w, input.map_width),
-                        render_axis_range(rect.h, input.offset.y, size.h, input.map_height)};
-  }
-
-  RenderInput render_input(const Roo::sptr_val& tilemap, const Roo::sptr_val& opts)
-  {
-    RenderInput input;
-    input.map_width = int_prop(tilemap, "width", 0);
-    input.map_height = int_prop(tilemap, "height", 0);
-    input.tile_size = tile_dim_value(prop(tilemap, "tile-size"), 16);
-    input.zoom = number_prop(opts, "zoom", 1.0);
-
-    const Pixils::Point& offset = Roo::obj<Pixils::Point>(*prop(opts, "offset"));
-    input.offset.x = static_cast<int>(offset.x);
-    input.offset.y = static_cast<int>(offset.y);
-
-    auto target_rect = optional_rect_prop(opts, "target-rect");
-    if (target_rect)
-    {
-      input.has_target_rect = true;
-      input.target_rect = *target_rect;
-      input.render_offset.x = input.offset.x - input.target_rect.x;
-      input.render_offset.y = input.offset.y - input.target_rect.y;
-    }
-    else
-    {
-      input.render_offset = input.offset;
-    }
-
-    input.ranges = render_ranges(input);
-    return input;
   }
 
   bool int_vector_contains(const Roo::sptr_val& values, int target)
@@ -649,15 +495,6 @@ namespace Pixils::Tilemap
     return Roo::get_children(*cell);
   }
 
-  Pixils::Rect tile_rect(const RenderInput& input, int x, int y)
-  {
-    TileDim size = scaled_tile_size(input);
-    return Pixils::Rect{(x * size.w) - input.render_offset.x,
-                        (y * size.h) - input.render_offset.y,
-                        size.w,
-                        size.h};
-  }
-
   SDL_Rect centered_dest(const Pixils::Rect& rect, int source_w, int source_h)
   {
     double scale = std::min(static_cast<double>(rect.w) / static_cast<double>(source_w),
@@ -794,7 +631,7 @@ namespace Pixils::Tilemap
 
   DrawRangePadding draw_range_padding_for_tile(Pixils::RenderContext& rc,
                                                const Roo::sptr_val& tile,
-                                               const RenderInput& input)
+                                               const Viewport& input)
   {
     if (!tile || tile->type != Roo::Value::Type::MAP || !explicit_draw_geometry(tile))
     {
@@ -831,7 +668,7 @@ namespace Pixils::Tilemap
                                                  const Roo::sptr_val& layers,
                                                  const Roo::sptr_val& hidden,
                                                  TileLookup& lookup,
-                                                 const RenderInput& input)
+                                                 const Viewport& input)
   {
     if (!seq_value(layers)) return {};
 
@@ -879,18 +716,6 @@ namespace Pixils::Tilemap
       index++;
     }
     return padding;
-  }
-
-  void pad_axis_range(AxisRange* range, int before, int after, int max_count)
-  {
-    range->start = std::max(0, range->start - before);
-    range->end = std::min(max_count, range->end + after);
-  }
-
-  void pad_render_ranges(RenderInput* input, const DrawRangePadding& padding)
-  {
-    pad_axis_range(&input->ranges.x, padding.left, padding.right, input->map_width);
-    pad_axis_range(&input->ranges.y, padding.top, padding.bottom, input->map_height);
   }
 
   void fill_rect(SDL_Renderer* renderer,
@@ -1517,7 +1342,7 @@ namespace Pixils::Tilemap
 
   Roo::sptr_val substitution_render_options(Roo::Context& roo_context,
                                             const ResolvedTileRef& resolved,
-                                            const RenderInput& input,
+                                            const Viewport& input,
                                             const Pixils::Rect& rect,
                                             int x,
                                             int y)
@@ -1585,7 +1410,7 @@ namespace Pixils::Tilemap
 
   void render_layer(Roo::Context& roo_context,
                     Pixils::RenderContext& rc,
-                    const RenderInput& input,
+                    const Viewport& input,
                     TileLookup& lookup,
                     const Roo::sptr_val& layer)
   {
@@ -1639,7 +1464,7 @@ namespace Pixils::Tilemap
 
   struct FractionalRenderPlan
   {
-    RenderInput source_input;
+    Viewport source_input;
     TileDim source_tile_size;
     double scale_x = 1.0;
     double scale_y = 1.0;
@@ -1663,7 +1488,7 @@ namespace Pixils::Tilemap
     return existing > 0 ? std::max(rounded, existing * 2) : rounded;
   }
 
-  std::optional<FractionalRenderPlan> fractional_render_plan(const RenderInput& input,
+  std::optional<FractionalRenderPlan> fractional_render_plan(const Viewport& input,
                                                              double source_zoom)
   {
     FractionalRenderPlan plan;
@@ -1704,7 +1529,7 @@ namespace Pixils::Tilemap
   }
 
   FractionalRenderPlan best_fractional_render_plan_for_cache(
-    const RenderInput& input,
+    const Viewport& input,
     const FractionalRenderPlan& minimum_plan,
     const FractionalRenderCacheTexture& cache)
   {
@@ -1797,7 +1622,7 @@ namespace Pixils::Tilemap
                                       const Roo::sptr_val& layers,
                                        const Roo::sptr_val& hidden,
                                        TileLookup& lookup,
-                                       const RenderInput& input)
+                                       const Viewport& input)
   {
     if (!input.has_target_rect || input.zoom <= 0.0) return false;
 
@@ -1898,7 +1723,7 @@ namespace Pixils::Tilemap
   void draw_grid_overlay(Roo::Context& roo_context,
                          Pixils::RenderContext& rc,
                          const Roo::sptr_val& opts,
-                         const RenderInput& input)
+                         const Viewport& input)
   {
     auto color = grid_color(roo_context, opts);
     if (!color || !rc.renderer) return;
@@ -1950,7 +1775,7 @@ namespace Pixils::Tilemap
   void draw_grid_overlay_with_target_clip(Roo::Context& roo_context,
                                           Pixils::RenderContext& rc,
                                           const Roo::sptr_val& opts,
-                                          const RenderInput& input)
+                                          const Viewport& input)
   {
     if (!input.has_target_rect)
     {
@@ -1977,9 +1802,9 @@ namespace Pixils::Tilemap
   bool render_layers_impl(Roo::Context& roo_context,
                           Pixils::RenderContext& rc,
                           const Roo::sptr_val& tilemap,
-                          const Roo::sptr_val& opts)
+                          const Roo::sptr_val& opts,
+                          Viewport input)
   {
-    RenderInput input = render_input(tilemap, opts);
     TileLookup lookup = tile_lookup(tilemap, opts);
     auto layers = layers_value(tilemap, opts);
     auto hidden = prop(opts, "hidden-layers");
@@ -2091,8 +1916,9 @@ namespace Pixils::Tilemap
   bool render_layers(Roo::Context& roo_context,
                      Pixils::RenderContext& context,
                      const Roo::sptr_val& tilemap,
-                     const Roo::sptr_val& opts)
+                     const Roo::sptr_val& opts,
+                     const Viewport& viewport)
   {
-    return render_layers_impl(roo_context, context, tilemap, opts);
+    return render_layers_impl(roo_context, context, tilemap, opts, viewport);
   }
 } // namespace Pixils::Tilemap

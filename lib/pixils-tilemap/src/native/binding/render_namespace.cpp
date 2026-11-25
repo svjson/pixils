@@ -1,12 +1,16 @@
 #include "render_namespace.h"
 
 #include "../tilemap_renderer.h"
+#include "../tilemap_viewport.h"
 #include <pixils/binding/pixils_namespace.h>
 #include <pixils/binding/point_namespace.h>
 #include <pixils/binding/rect_namespace.h>
 
+#include <roo/host/schema.h>
 #include <roo/runtime/dict.h>
 #include <roo/runtime/value.h>
+
+#include <algorithm>
 
 namespace Pixils::Tilemap::Script
 {
@@ -69,24 +73,65 @@ namespace Pixils::Tilemap::Script
       Pixils::RenderContext& rc = Roo::obj<Pixils::RenderContext>(
         *ctx.lookup(Pixils::Script::ID__PIXILS__RENDER_CONTEXT));
 
-      Roo::sptr_val opts = Roo::Dict::shallow_copy(args[1]);
-      auto offset = Roo::Dict::get_property(*opts, "offset");
-      if (*offset == *Roo::Constant::NIL)
-      {
-        offset = Pixils::Script::PointAdapter::make_unique(0, 0);
-      }
-      else if (!Pixils::Script::HostType::POINT.is_type_of(*offset))
-      {
-        auto coercion = Pixils::Script::HostType::POINT.coerce(ctx, offset);
-        if (!coercion.success)
-        {
-          throw Roo::TypeError(":offset must be a point");
-        }
-        offset = coercion.result;
-      }
-      Roo::Dict::set_property(opts, Roo::keyword("offset"), offset);
+      static Roo::MapSchema tilemap_schema(
+        {},
+        {{"width", &Roo::Type::NUMBER}, {"height", &Roo::Type::NUMBER}});
+      static Roo::MapSchema options_schema({},
+                                           {{"offset", &Pixils::Script::HostType::POINT},
+                                            {"zoom", &Roo::Type::NUMBER},
+                                            {"target-rect", &Roo::Type::MAP}});
+      auto tilemap = tilemap_schema.bind(ctx, *args[0]);
+      auto options = options_schema.bind(ctx, *args[1]);
 
-      return Roo::Value::boolean(Pixils::Tilemap::render_layers(ctx, rc, args[0], opts));
+      Pixils::Tilemap::TileDim tile_size{16, 16};
+      auto size_value = Roo::Dict::get_property(*args[0], "tile-size");
+      if (size_value->type == Roo::Value::Type::NUMBER)
+      {
+        int size = std::max(1, size_value->num().get_int());
+        tile_size = Pixils::Tilemap::TileDim{size, size};
+      }
+      else if (size_value->type == Roo::Value::Type::MAP)
+      {
+        static Roo::MapSchema size_schema(
+          {},
+          {{"w", &Roo::Type::NUMBER}, {"h", &Roo::Type::NUMBER}});
+        auto size = size_schema.bind(ctx, *size_value);
+        tile_size = Pixils::Tilemap::TileDim{std::max(1, size.i32("w", 16)),
+                                             std::max(1, size.i32("h", 16))};
+      }
+      else if (size_value->type != Roo::Value::Type::NIL)
+      {
+        throw Roo::TypeError(":tile-size must be a number or dimension map");
+      }
+
+      std::optional<Pixils::Rect> target_rect;
+      auto target_value = options.val("target-rect");
+      if (target_value->type != Roo::Value::Type::NIL)
+      {
+        static Roo::MapSchema rect_schema({},
+                                          {{"x", &Roo::Type::NUMBER},
+                                           {"y", &Roo::Type::NUMBER},
+                                           {"w", &Roo::Type::NUMBER},
+                                           {"h", &Roo::Type::NUMBER}});
+        auto rect = rect_schema.bind(ctx, *target_value);
+        target_rect = Pixils::Rect{rect.i32("x", 0),
+                                   rect.i32("y", 0),
+                                   rect.i32("w", 0),
+                                   rect.i32("h", 0)};
+      }
+
+      Pixils::Point offset =
+        options.optional_obj<Pixils::Point>("offset").value_or(Pixils::Point{0, 0});
+      Pixils::Tilemap::Viewport viewport =
+        Pixils::Tilemap::make_viewport(tilemap.i32("width", 0),
+                                       tilemap.i32("height", 0),
+                                       tile_size,
+                                       options.optional<double>("zoom").value_or(1.0),
+                                       offset,
+                                       target_rect);
+
+      return Roo::Value::boolean(
+        Pixils::Tilemap::render_layers(ctx, rc, args[0], args[1], viewport));
     }
   } // namespace Function
 

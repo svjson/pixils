@@ -8,6 +8,8 @@
 
 namespace Pixils::Tilemap
 {
+  struct Viewport;
+
   /**
    * @brief Draw a resolved tile at the requested placement.
    *
@@ -60,13 +62,15 @@ namespace Pixils::Tilemap
    *   `:prepared-tilesets` participate in native rendering. `:show-grid?`
    *   accepts `true` for the native default grid color, `false` or `nil` to
    *   omit the grid, or a Pixils color value for a custom grid color.
+   * @param viewport Native geometry read once for this render pass.
    * @return `true` after native rendering, including an empty effective layer
    *   sequence. Unsupported layers and tile references are ignored.
    */
   bool render_layers(Roo::Context& roo_context,
                      Pixils::RenderContext& context,
                      const Roo::sptr_val& tilemap,
-                     const Roo::sptr_val& opts);
+                     const Roo::sptr_val& opts,
+                     const Viewport& viewport);
 } // namespace Pixils::Tilemap
 
 #endif /* PIXILS_TILEMAP__RENDERER_H */
