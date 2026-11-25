@@ -22,15 +22,9 @@ namespace Pixils::Tilemap
       return Roo::Dict::get_property(map, Roo::keyword(key));
     }
 
-    bool nil_value(const Roo::sptr_val& value)
-    {
-      return !value || value->type == Roo::Value::Type::NIL ||
-             (value->type == Roo::Value::Type::SYMBOL && value->str() == "nil");
-    }
-
     std::string value_name(const Roo::sptr_val& value)
     {
-      if (nil_value(value)) return "";
+      if (!value || value->type == Roo::Value::Type::NIL) return "";
       std::string name = value->str();
       if (!name.empty() && name.front() == ':') name = name.substr(1);
       return name;
@@ -43,16 +37,10 @@ namespace Pixils::Tilemap
              value_name(value) == expected;
     }
 
-    bool seq_value(const Roo::sptr_val& value)
-    {
-      return value && (value->type == Roo::Value::Type::VECTOR ||
-                       value->type == Roo::Value::Type::LIST);
-    }
-
     int int_prop(const Roo::sptr_val& map, const std::string& key, int fallback)
     {
       auto value = prop(map, key);
-      if (nil_value(value)) return fallback;
+      if (value->type == Roo::Value::Type::NIL) return fallback;
       if (value->type != Roo::Value::Type::NUMBER)
       {
         throw Roo::TypeError(":" + key + " must be a number");
@@ -68,13 +56,14 @@ namespace Pixils::Tilemap
 
     std::string value_key(const Roo::sptr_val& value)
     {
-      return nil_value(value) ? "nil" : value->to_string();
+      if (!value || value->type == Roo::Value::Type::NIL) return "nil";
+      return value->to_string();
     }
     bool same_value(const Roo::sptr_val& a, const Roo::sptr_val& b)
     {
-      if (nil_value(a) && nil_value(b)) return true;
-      if (nil_value(a) || nil_value(b)) return false;
-      return *a == *b;
+      auto left = a ? a : Roo::Constant::NIL;
+      auto right = b ? b : Roo::Constant::NIL;
+      return *left == *right;
     }
 
     Roo::sptr_val map_value(std::initializer_list<Roo::sptr_val> entries)
@@ -108,7 +97,9 @@ namespace Pixils::Tilemap
 
     std::vector<Roo::sptr_val> seq_children(const Roo::sptr_val& value)
     {
-      if (!seq_value(value)) return {};
+      if (!value ||
+          (value->type != Roo::Value::Type::VECTOR && value->type != Roo::Value::Type::LIST))
+        return {};
       return Roo::get_children(*value);
     }
 
@@ -159,14 +150,14 @@ namespace Pixils::Tilemap
     std::unordered_set<std::string> value_filter(const Roo::sptr_val& values)
     {
       std::unordered_set<std::string> out;
-      if (nil_value(values)) return out;
+      if (!values || values->type == Roo::Value::Type::NIL) return out;
       if (values->type == Roo::Value::Type::MAP)
       {
         for (const auto& key : Roo::Dict::keys(*values))
           out.insert(value_key(key));
         return out;
       }
-      if (seq_value(values))
+      if (values->type == Roo::Value::Type::VECTOR || values->type == Roo::Value::Type::LIST)
       {
         for (const auto& value : Roo::get_children(*values))
           out.insert(value_key(value));
@@ -197,8 +188,9 @@ namespace Pixils::Tilemap
                         const Roo::sptr_val& layer,
                         int layer_index)
     {
-      if (nil_value(selectors)) return true;
-      if (seq_value(selectors))
+      if (!selectors || selectors->type == Roo::Value::Type::NIL) return true;
+      if (selectors->type == Roo::Value::Type::VECTOR ||
+          selectors->type == Roo::Value::Type::LIST)
       {
         for (const auto& selector : Roo::get_children(*selectors))
         {
@@ -253,7 +245,9 @@ namespace Pixils::Tilemap
       }
       for (const auto& key : Roo::Dict::map_sptr_keys(properties))
       {
-        if (!overwrite && !nil_value(Roo::Dict::get_property(target, key))) continue;
+        if (!overwrite &&
+            Roo::Dict::get_property(target, key)->type != Roo::Value::Type::NIL)
+          continue;
         Roo::Dict::set_property(target, key, Roo::Dict::get_property(properties, key));
       }
     }
@@ -312,7 +306,7 @@ namespace Pixils::Tilemap
           for (int x = 0; x < static_cast<int>(rows[y].size()); x++)
           {
             auto tile_ref = rows[y][x];
-            if (!include_empty && nil_value(tile_ref)) continue;
+            if (!include_empty && tile_ref->type == Roo::Value::Type::NIL) continue;
             if (!filter_matches(tile_refs, tile_ref)) continue;
             matches.push_back(layer_cell_match_value(layer, layer_index, x, y, tile_ref));
           }
@@ -335,7 +329,8 @@ namespace Pixils::Tilemap
         {
           auto tile_ref = rows[y][x];
           if (position_filter_matches(masked_positions, x, y) ||
-              (!nil_value(tile_ref) && filter_matches(masked_tile_refs, tile_ref)))
+              (tile_ref->type != Roo::Value::Type::NIL &&
+               filter_matches(masked_tile_refs, tile_ref)))
           {
             rows[y][x] = Roo::Constant::NIL;
           }

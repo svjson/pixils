@@ -132,8 +132,35 @@ namespace Pixils::Tilemap::Script
                                        offset,
                                        target_rect);
 
+      Pixils::Tilemap::ScalingMode scaling_mode = Pixils::Tilemap::ScalingMode::TILEMAP;
+      auto scaling = Roo::Dict::get_property(*args[1], "scaling");
+      if (scaling->type != Roo::Value::Type::NIL)
+      {
+        if (scaling->type != Roo::Value::Type::MAP)
+        {
+          throw Roo::TypeError(":scaling must be a map");
+        }
+        auto mode = Roo::Dict::get_property(*scaling, "mode");
+        if (mode->type != Roo::Value::Type::KEYWORD)
+        {
+          throw Roo::TypeError(":scaling :mode must be :tiles or :tilemap");
+        }
+        if (mode->str() == "tiles")
+        {
+          scaling_mode = Pixils::Tilemap::ScalingMode::TILES;
+        }
+        else if (mode->str() == "tilemap")
+        {
+          scaling_mode = Pixils::Tilemap::ScalingMode::TILEMAP;
+        }
+        else
+        {
+          throw Roo::TypeError(":scaling :mode must be :tiles or :tilemap");
+        }
+      }
+
       return Roo::Value::boolean(
-        Pixils::Tilemap::render_layers(ctx, rc, args[0], args[1], viewport));
+        Pixils::Tilemap::render_layers(ctx, rc, args[0], args[1], viewport, scaling_mode));
     }
   } // namespace Function
 

@@ -41,7 +41,12 @@
 
    Tilesets may be supplied by the tilemap or by `:tilesets` in `opts`.
    Other rendering options include pixel `:offset`, `:zoom`, `:target-rect`,
-   `:show-grid?`, and `:tile-substitutions`.
+   `:show-grid?`, and `:tile-substitutions`. Scaling defaults to
+   `{:mode :tilemap}`, which draws at natural tile size and scales the rendered
+   viewport. Set `:scaling {:mode :tiles}` to draw tiles directly at the
+   requested zoom. Tilemap scaling uses the current render surface when
+   `:target-rect` is absent. It raises if the offscreen texture cannot be
+   created for an active render surface.
 
    Args:
    - `tilemap`: Tilemap with dimensions, tile size, and ordered layers.

@@ -1,13 +1,14 @@
 #include "tilemap_renderer.h"
 
-#include "fractional_renderer.h"
 #include "grid_renderer.h"
 #include "tile_renderer.h"
 #include "tilemap_tile_lookup.h"
 #include "tilemap_viewport.h"
+#include "viewport_compositor.h"
 #include <pixils/context.h>
 #include <pixils/geom.h>
 
+#include <SDL3/SDL_render.h>
 #include <algorithm>
 #include <optional>
 #include <roo/context.h>
@@ -15,6 +16,7 @@
 #include <roo/runtime/dict.h>
 #include <roo/runtime/seq.h>
 #include <roo/runtime/value.h>
+#include <stdexcept>
 #include <vector>
 
 namespace Pixils::Tilemap
@@ -51,7 +53,6 @@ namespace Pixils::Tilemap
 
       auto data_kind = Roo::Dict::get_property(*layer, "data-kind");
       return data_kind->type == Roo::Value::Type::NIL ||
-             (data_kind->type == Roo::Value::Type::SYMBOL && data_kind->str() == "nil") ||
              (data_kind->type == Roo::Value::Type::KEYWORD &&
               (data_kind->str() == "tile-ref" || data_kind->str() == "terrain"));
     }
@@ -218,8 +219,7 @@ namespace Pixils::Tilemap
         for (int x = input.ranges.x.start; x < input.ranges.x.end; x++)
         {
           Roo::sptr_val cell = layer_cell(tiles, x, y);
-          if (!cell || cell->type == Roo::Value::Type::NIL ||
-              (cell->type == Roo::Value::Type::SYMBOL && cell->str() == "nil"))
+          if (!cell || cell->type == Roo::Value::Type::NIL)
           {
             continue;
           }
@@ -273,13 +273,27 @@ namespace Pixils::Tilemap
                      Pixils::RenderContext& rc,
                      const Roo::sptr_val& tilemap,
                      const Roo::sptr_val& opts,
-                     const Viewport& viewport)
+                     const Viewport& viewport,
+                     ScalingMode scaling)
   {
     Viewport input = viewport;
+    if (!rc.renderer) return true;
+    if (scaling == ScalingMode::TILEMAP && !input.has_target_rect)
+    {
+      int width = 0;
+      int height = 0;
+      if (!SDL_GetCurrentRenderOutputSize(rc.renderer, &width, &height) || width <= 0 ||
+          height <= 0)
+      {
+        throw std::runtime_error("tilemap scaling requires a render surface");
+      }
+      input.has_target_rect = true;
+      input.target_rect = Pixils::Rect{0, 0, width, height};
+    }
+    input.ranges = render_ranges(input);
     TileLookup lookup(tilemap, opts);
     auto layers = Roo::Dict::get_property(*opts, "layers");
-    if (!layers || layers->type == Roo::Value::Type::NIL ||
-        (layers->type == Roo::Value::Type::SYMBOL && layers->str() == "nil"))
+    if (!layers || layers->type == Roo::Value::Type::NIL)
     {
       layers = Roo::Dict::get_property(*tilemap, "layers");
     }
@@ -294,14 +308,16 @@ namespace Pixils::Tilemap
       draw_range_padding_for_layers(rc, layers, hidden, lookup, input);
     pad_render_ranges(&input, padding);
 
-    auto draw_source = [&](const Viewport& source_input)
+    if (scaling == ScalingMode::TILEMAP)
     {
-      render_layer_sequence(roo_context, rc, source_input, lookup, layers, hidden);
-    };
-
-    if (input.has_target_rect && has_fractional_scaled_tile_size(input) &&
-        render_fractional_viewport(rc, input, padding, draw_source))
-    {
+      auto draw_source = [&](const Viewport& source_input)
+      {
+        render_layer_sequence(roo_context, rc, source_input, lookup, layers, hidden);
+      };
+      if (!render_composited_viewport(rc, input, padding, draw_source))
+      {
+        throw std::runtime_error("tilemap scaling could not create its render texture");
+      }
       draw_grid_overlay_with_target_clip(roo_context, rc, opts, input);
       return true;
     }

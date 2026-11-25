@@ -77,39 +77,43 @@ shape. Patch positions outside the map are ignored. Bounds checks use
 `pixils.tilemap.model/in-bounds?`, which checks the map rectangle through
 `pixils.rect/inside?`.
 
-Render a map with `pixils.tilemap.renderer/render-layers!`:
+Render a map with `pixils.tilemap.render/tilemap!`:
 
-```clojure
+```roo
 (ns game.view
-  (:require [pixils.tilemap.renderer :as renderer]))
+  (:require [pixils.tilemap.render :as render]))
 
 (defun render-level! [state ctx]
-  (renderer/render-layers!
-   (:tilemap state)
-   {:tilesets (:tilesets state)
-    :terrain-sets (:terrain-sets state)
-    :offset (:camera state)
-    :zoom (:zoom state)
-    :target-rect {:x 0 :y 0 :w 320 :h 180}
-    :show-grid? (:show-grid? state)}))
+  (render/tilemap! (:tilemap state)
+                   {:tilesets (:tilesets state)
+                    :terrain-sets (:terrain-sets state)
+                    :offset (:camera state)
+                    :zoom (:zoom state)
+                    :target-rect {:x 0 :y 0 :w 320 :h 180}
+                    :show-grid? (:show-grid? state)}))
 ```
 
 Useful renderer options:
 
 - `:tilesets` supplies tile definitions referenced by tile layers.
 - `:terrain-sets` supplies terrain definitions referenced by terrain layers.
-- `:layers` overrides the tilemap's own `:layers` for this render pass.
+- `:layers` selects tilemap layer IDs in the order supplied. Without it,
+  layers render in tilemap order.
 - `:hidden-layers` skips layers selected by ID or zero-based index. IDs resolve
   against the effective `:layers` ordering, and unknown IDs are ignored.
 - `:offset` scrolls the rendered map in pixels.
 - `:zoom` scales tile size for rendering.
 - `:target-rect` clips rendering and limits work to visible cells.
+- `:scaling` defaults to `{:mode :tilemap}`: render at natural tile size and
+  scale the visible result with linear interpolation. `{:mode :tiles}` scales
+  each tile directly. Tilemap scaling uses the current render surface when
+  `:target-rect` is absent.
 - `:tile-substitutions` maps tile refs to replacement tile refs, or maps with
   `{:tile replacement :render-opts opts}`.
 - `:show-grid?` draws the grid overlay: `true` uses its default color, while a
   color value draws it in that color.
 
-`render-layers!` always uses the package's native renderer. Callers do not opt
+`render/tilemap!` always uses the package's native renderer. Callers do not opt
 in; unsupported layers and tile references are ignored for that render pass.
 
 For tile-ref layers, the native renderer resolves keyword and numeric tile refs

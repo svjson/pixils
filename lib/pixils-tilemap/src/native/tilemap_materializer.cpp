@@ -42,15 +42,9 @@ namespace Pixils::Tilemap
     return Roo::Dict::get_property(map, Roo::keyword(key));
   }
 
-  bool nil_value(const Roo::sptr_val& value)
-  {
-    return !value || value->type == Roo::Value::Type::NIL ||
-           (value->type == Roo::Value::Type::SYMBOL && value->str() == "nil");
-  }
-
   std::string value_name(const Roo::sptr_val& value)
   {
-    if (nil_value(value)) return "";
+    if (!value || value->type == Roo::Value::Type::NIL) return "";
     std::string name = value->str();
     if (!name.empty() && name.front() == ':') name = name.substr(1);
     return name;
@@ -62,16 +56,10 @@ namespace Pixils::Tilemap
            value_name(value) == expected;
   }
 
-  bool seq_value(const Roo::sptr_val& value)
-  {
-    return value && (value->type == Roo::Value::Type::VECTOR ||
-                     value->type == Roo::Value::Type::LIST);
-  }
-
   int int_prop(const Roo::sptr_val& map, const std::string& key, int fallback)
   {
     auto value = prop(map, key);
-    if (nil_value(value)) return fallback;
+    if (value->type == Roo::Value::Type::NIL) return fallback;
     if (value->type != Roo::Value::Type::NUMBER)
     {
       throw Roo::TypeError(":" + key + " must be a number");
@@ -87,13 +75,14 @@ namespace Pixils::Tilemap
 
   std::string value_key(const Roo::sptr_val& value)
   {
-    return nil_value(value) ? "nil" : value->to_string();
+    if (!value || value->type == Roo::Value::Type::NIL) return "nil";
+    return value->to_string();
   }
   bool same_value(const Roo::sptr_val& a, const Roo::sptr_val& b)
   {
-    if (nil_value(a) && nil_value(b)) return true;
-    if (nil_value(a) || nil_value(b)) return false;
-    return *a == *b;
+    auto left = a ? a : Roo::Constant::NIL;
+    auto right = b ? b : Roo::Constant::NIL;
+    return *left == *right;
   }
 
   Roo::sptr_val map_value(std::initializer_list<Roo::sptr_val> entries)
@@ -126,7 +115,9 @@ namespace Pixils::Tilemap
 
   std::vector<Roo::sptr_val> seq_children(const Roo::sptr_val& value)
   {
-    if (!seq_value(value)) return {};
+    if (!value ||
+        (value->type != Roo::Value::Type::VECTOR && value->type != Roo::Value::Type::LIST))
+      return {};
     return Roo::get_children(*value);
   }
 
@@ -180,11 +171,11 @@ namespace Pixils::Tilemap
   {
     if (!cell || cell->type != Roo::Value::Type::MAP) return cell;
     auto as = prop(cell, "terrain-rule/as");
-    if (nil_value(as)) return terrain_cell_value(cell);
+    if (as->type == Roo::Value::Type::NIL) return terrain_cell_value(cell);
     if (as->type == Roo::Value::Type::MAP)
     {
       auto terrain = Roo::Dict::get_property(as, terrain_set);
-      return nil_value(terrain) ? terrain_cell_value(cell) : terrain;
+      return terrain->type == Roo::Value::Type::NIL ? terrain_cell_value(cell) : terrain;
     }
     return as;
   }
@@ -200,7 +191,8 @@ namespace Pixils::Tilemap
     }
     for (const auto& key : Roo::Dict::map_sptr_keys(properties))
     {
-      if (!overwrite && !nil_value(Roo::Dict::get_property(target, key))) continue;
+      if (!overwrite && Roo::Dict::get_property(target, key)->type != Roo::Value::Type::NIL)
+        continue;
       Roo::Dict::set_property(target, key, Roo::Dict::get_property(properties, key));
     }
   }
@@ -362,11 +354,13 @@ namespace Pixils::Tilemap
     set.id = prop(value, "id");
     set.tileset = prop(value, "tileset");
     auto unit = prop(value, "terrain-unit");
-    if (nil_value(unit) && (!nil_value(prop(value, "w")) || !nil_value(prop(value, "h"))))
+    if (unit->type == Roo::Value::Type::NIL &&
+        (prop(value, "w")->type != Roo::Value::Type::NIL ||
+         prop(value, "h")->type != Roo::Value::Type::NIL))
     {
       unit = value;
     }
-    if (!nil_value(unit) && unit->type == Roo::Value::Type::MAP)
+    if (unit->type == Roo::Value::Type::MAP)
     {
       set.unit_w = positive_int_prop(unit, "w", 1);
       set.unit_h = positive_int_prop(unit, "h", 1);
@@ -375,8 +369,9 @@ namespace Pixils::Tilemap
     for (const auto& terrain : seq_children(prop(value, "terrains")))
     {
       TerrainPreview preview;
-      preview.tileset =
-        nil_value(prop(terrain, "tileset")) ? set.tileset : prop(terrain, "tileset");
+      preview.tileset = prop(terrain, "tileset")->type == Roo::Value::Type::NIL
+                          ? set.tileset
+                          : prop(terrain, "tileset");
       preview.tile = prop(terrain, "tile");
       set.definitions.push_back(preview);
       set.by_id[value_key(prop(terrain, "id"))] = preview;
@@ -399,7 +394,8 @@ namespace Pixils::Tilemap
   TerrainPreview terrain_preview(const TerrainSet* terrain_set,
                                  const Roo::sptr_val& terrain_ref)
   {
-    if (!terrain_set || nil_value(terrain_ref)) return {};
+    if (!terrain_set || !terrain_ref || terrain_ref->type == Roo::Value::Type::NIL)
+      return {};
     auto found = terrain_set->by_id.find(value_key(terrain_ref));
     if (found == terrain_set->by_id.end()) return {};
     return found->second;
@@ -413,7 +409,7 @@ namespace Pixils::Tilemap
     if (!terrain_set) return out;
     for (const auto& preview : terrain_set->definitions)
     {
-      if (nil_value(preview.tileset)) continue;
+      if (preview.tileset->type == Roo::Value::Type::NIL) continue;
       std::string key = value_key(preview.tileset);
       if (seen.insert(key).second) out.push_back(preview.tileset);
     }
@@ -501,7 +497,8 @@ namespace Pixils::Tilemap
 
   bool known_terrain_value(const Roo::sptr_val& value)
   {
-    return !nil_value(value) && value_key(value) != ":terrain/unknown";
+    return value && value->type != Roo::Value::Type::NIL &&
+           value_key(value) != ":terrain/unknown";
   }
 
   bool terrain_in_condition_value(const Roo::sptr_val& condition, const Roo::sptr_val& value)
@@ -517,9 +514,10 @@ namespace Pixils::Tilemap
                          const Roo::sptr_val& condition,
                          const Roo::sptr_val& value)
   {
-    if (nil_value(condition) || keyword_named(condition, "ignore")) return true;
+    if (condition->type == Roo::Value::Type::NIL || keyword_named(condition, "ignore"))
+      return true;
     if (keyword_named(condition, "same")) return same_value(value, center);
-    if (keyword_named(condition, "none")) return nil_value(value);
+    if (keyword_named(condition, "none")) return value->type == Roo::Value::Type::NIL;
     if (keyword_named(condition, "any-terrain")) return known_terrain_value(value);
     if (keyword_named(condition, "not-same") || keyword_named(condition, "other-terrain"))
     {
@@ -527,11 +525,12 @@ namespace Pixils::Tilemap
     }
     if (keyword_named(condition, "not-same-or-none"))
     {
-      return nil_value(value) || (known_terrain_value(value) && !same_value(value, center));
+      return value->type == Roo::Value::Type::NIL ||
+             (known_terrain_value(value) && !same_value(value, center));
     }
     if (condition && condition->type == Roo::Value::Type::MAP)
     {
-      if (!nil_value(prop(condition, "terrain-in")))
+      if (prop(condition, "terrain-in")->type != Roo::Value::Type::NIL)
       {
         return terrain_in_condition_value(condition, value);
       }
@@ -569,7 +568,7 @@ namespace Pixils::Tilemap
   Roo::sptr_val terrain_match_center(const Roo::sptr_val& rule)
   {
     auto terrain = prop(rule, "terrain");
-    if (!nil_value(terrain)) return terrain;
+    if (terrain->type != Roo::Value::Type::NIL) return terrain;
     return prop(prop(prop(rule, "match"), "center"), "terrain");
   }
 
@@ -601,7 +600,7 @@ namespace Pixils::Tilemap
     for (const auto& direction : directions)
     {
       auto condition = prop(match, direction);
-      if (!nil_value(condition)) rule.match[direction] = condition;
+      if (condition->type != Roo::Value::Type::NIL) rule.match[direction] = condition;
     }
     auto anchor = prop(rule.output, "anchor");
     rule.anchor_x = int_prop(anchor, "x", 0);
@@ -666,7 +665,8 @@ namespace Pixils::Tilemap
     {
       if (same_value(source_layer, layer_id)) return true;
     }
-    return nil_value(ruleset.source_layer) && ruleset.source_layers.empty() &&
+    return ruleset.source_layer->type == Roo::Value::Type::NIL &&
+           ruleset.source_layers.empty() &&
            keyword_named(prop(layer, "data-kind"), "terrain") &&
            same_value(ruleset.terrain_set, prop(layer, "terrain-set"));
   }
@@ -674,18 +674,20 @@ namespace Pixils::Tilemap
   Roo::sptr_val terrain_stamp_output_tileset(const TerrainStampRuleset& ruleset,
                                              const OutputLayer& output_layer)
   {
-    return nil_value(output_layer.tileset) ? ruleset.output_tileset : output_layer.tileset;
+    return output_layer.tileset->type == Roo::Value::Type::NIL ? ruleset.output_tileset
+                                                               : output_layer.tileset;
   }
 
   Roo::sptr_val terrain_stamp_output_layer_key(const Roo::sptr_val& source_layer,
                                                const TerrainStampRuleset& ruleset,
                                                const OutputLayer& output_layer)
   {
-    if (!nil_value(output_layer.target_layer)) return output_layer.target_layer;
-    Roo::sptr_val suffix = !nil_value(output_layer.id)
+    if (output_layer.target_layer->type != Roo::Value::Type::NIL)
+      return output_layer.target_layer;
+    Roo::sptr_val suffix = output_layer.id->type != Roo::Value::Type::NIL
                              ? output_layer.id
                              : terrain_stamp_output_tileset(ruleset, output_layer);
-    if (nil_value(suffix)) suffix = Roo::string("output");
+    if (suffix->type == Roo::Value::Type::NIL) suffix = Roo::string("output");
     return keyword_value(id_label(prop(source_layer, "id")) + "/" + id_label(ruleset.id) +
                          "/" + id_label(suffix));
   }
@@ -698,10 +700,11 @@ namespace Pixils::Tilemap
   {
     GeneratedLayer layer;
     layer.id = terrain_stamp_output_layer_key(source_layer, ruleset, output_layer);
-    layer.label =
-      !nil_value(output_layer.label)
-        ? output_layer.label
-        : (!nil_value(ruleset.label) ? ruleset.label : Roo::string(layer.id->to_string()));
+    layer.label = output_layer.label->type != Roo::Value::Type::NIL
+                    ? output_layer.label
+                    : (ruleset.label->type != Roo::Value::Type::NIL
+                         ? ruleset.label
+                         : Roo::string(layer.id->to_string()));
     layer.tileset = terrain_stamp_output_tileset(ruleset, output_layer);
     layer.source_layer_id = prop(source_layer, "id");
     layer.ruleset_id = ruleset.id;
@@ -747,21 +750,23 @@ namespace Pixils::Tilemap
     const Roo::sptr_val& tile)
   {
     bool resolves = true;
-    if (!nil_value(tile) && known_tilesets)
+    if (tile->type != Roo::Value::Type::NIL && known_tilesets)
     {
       resolves = tile_ref_resolves(tile_ids,
                                    terrain_stamp_output_tileset(ruleset, output_layer),
                                    tile);
     }
     if (!resolves) return false;
-    return !nil_value(tile) || ruleset.unit_w != 1 || ruleset.unit_h != 1;
+    return tile->type != Roo::Value::Type::NIL || ruleset.unit_w != 1 || ruleset.unit_h != 1;
   }
 
   Roo::sptr_val terrain_preview_ref_value(const TerrainSet* terrain_set,
                                           const Roo::sptr_val& terrain_ref)
   {
     TerrainPreview preview = terrain_preview(terrain_set, terrain_ref);
-    if (nil_value(preview.tileset) || nil_value(preview.tile)) return Roo::Constant::NIL;
+    if (preview.tileset->type == Roo::Value::Type::NIL ||
+        preview.tile->type == Roo::Value::Type::NIL)
+      return Roo::Constant::NIL;
     return map_value(
       {keyword_value("tileset"), preview.tileset, keyword_value("tile"), preview.tile});
   }
@@ -770,9 +775,9 @@ namespace Pixils::Tilemap
   {
     if (!condition || condition->type != Roo::Value::Type::MAP) return {};
     auto terrain_in = prop(condition, "terrain-in");
-    if (!nil_value(terrain_in)) return seq_children(terrain_in);
+    if (terrain_in->type != Roo::Value::Type::NIL) return seq_children(terrain_in);
     auto terrain = prop(condition, "terrain");
-    if (!nil_value(terrain)) return {terrain};
+    if (terrain->type != Roo::Value::Type::NIL) return {terrain};
     return {};
   }
 
@@ -786,7 +791,8 @@ namespace Pixils::Tilemap
       if (condition == rule.match.end()) continue;
       for (const auto& terrain : condition_terrains(condition->second))
       {
-        if (!nil_value(terrain) && !same_value(terrain, rule.center)) return terrain;
+        if (terrain->type != Roo::Value::Type::NIL && !same_value(terrain, rule.center))
+          return terrain;
       }
     }
     return Roo::Constant::NIL;
@@ -857,7 +863,8 @@ namespace Pixils::Tilemap
   {
     auto mask_set = mask_set_by_id(mask_sets, prop(mask_ref, "mask-set"));
     auto mask = mask_by_id(mask_set, prop(mask_ref, "mask"));
-    if (nil_value(mask_set) || nil_value(mask)) return Roo::Constant::NIL;
+    if (mask_set->type == Roo::Value::Type::NIL || mask->type == Roo::Value::Type::NIL)
+      return Roo::Constant::NIL;
     auto source = prop(mask, "source");
     if (!source || source->type != Roo::Value::Type::MAP) return Roo::Constant::NIL;
     auto out = Roo::Dict::shallow_copy(source);
@@ -953,7 +960,7 @@ namespace Pixils::Tilemap
   void set_transition_properties_when_present(Roo::sptr_val& tile,
                                               const Roo::sptr_val& properties)
   {
-    if (!nil_value(properties))
+    if (properties->type != Roo::Value::Type::NIL)
     {
       map_set(tile, "properties", properties);
     }
@@ -976,7 +983,9 @@ namespace Pixils::Tilemap
       terrain_set,
       first_opposing_terrain_at(source_rows, ruleset, rule, source_x, source_y));
     auto mask_source = resolved_transition_mask_source(mask_sets, tile_defs, mask_ref);
-    if (nil_value(base_ref) || nil_value(opposing_ref) || nil_value(mask_source))
+    if (base_ref->type == Roo::Value::Type::NIL ||
+        opposing_ref->type == Roo::Value::Type::NIL ||
+        mask_source->type == Roo::Value::Type::NIL)
     {
       return Roo::Constant::NIL;
     }
@@ -1018,16 +1027,16 @@ namespace Pixils::Tilemap
                                        const OutputLayer& output_layer,
                                        const Roo::sptr_val& overlay_ref)
   {
-    if (nil_value(overlay_ref)) return Roo::Constant::NIL;
+    if (overlay_ref->type == Roo::Value::Type::NIL) return Roo::Constant::NIL;
     if (overlay_ref && overlay_ref->type == Roo::Value::Type::MAP)
     {
       auto tileset = prop(overlay_ref, "tileset");
-      if (nil_value(tileset))
+      if (tileset->type == Roo::Value::Type::NIL)
       {
         tileset = terrain_stamp_output_tileset(ruleset, output_layer);
       }
       auto tile = prop(overlay_ref, "tile");
-      if (nil_value(tile)) tile = prop(overlay_ref, "tile-ref");
+      if (tile->type == Roo::Value::Type::NIL) tile = prop(overlay_ref, "tile-ref");
       return map_value({keyword_value("tileset"), tileset, keyword_value("tile"), tile});
     }
     return map_value({keyword_value("tileset"),
@@ -1050,10 +1059,11 @@ namespace Pixils::Tilemap
   {
     auto base_terrain =
       first_opposing_terrain_at(source_rows, ruleset, rule, source_x, source_y);
-    if (nil_value(base_terrain)) base_terrain = rule.center;
+    if (base_terrain->type == Roo::Value::Type::NIL) base_terrain = rule.center;
     auto base_ref = terrain_preview_ref_value(terrain_set, base_terrain);
     auto resolved_overlay_ref = transition_overlay_ref(ruleset, output_layer, overlay_ref);
-    if (nil_value(base_ref) || nil_value(resolved_overlay_ref))
+    if (base_ref->type == Roo::Value::Type::NIL ||
+        resolved_overlay_ref->type == Roo::Value::Type::NIL)
     {
       return Roo::Constant::NIL;
     }
@@ -1082,7 +1092,7 @@ namespace Pixils::Tilemap
   void add_unique_transition_tile(TerrainRuleMaterialization& result,
                                   const Roo::sptr_val& tile)
   {
-    if (nil_value(tile)) return;
+    if (tile->type == Roo::Value::Type::NIL) return;
     std::string id = value_key(prop(tile, "id"));
     if (result.transition_tile_ids.insert(id).second)
     {
@@ -1095,7 +1105,7 @@ namespace Pixils::Tilemap
                                   int y,
                                   const Roo::sptr_val& tile_ref)
   {
-    if (nil_value(tile_ref)) return;
+    if (tile_ref->type == Roo::Value::Type::NIL) return;
     if (y < 0 || y >= static_cast<int>(result.transition_replacements.size())) return;
     if (x < 0 || x >= static_cast<int>(result.transition_replacements[y].size()))
     {
@@ -1147,7 +1157,7 @@ namespace Pixils::Tilemap
           {
             for (const auto& mask_ref : seq_children(row))
             {
-              if (!nil_value(mask_ref)) return true;
+              if (mask_ref->type != Roo::Value::Type::NIL) return true;
             }
           }
         }
@@ -1182,7 +1192,7 @@ namespace Pixils::Tilemap
     bool missing_mask_source_tile = false;
     for (const auto& item : seq_children(prop(mask_source, "tiles")))
     {
-      if (nil_value(prop(item, "tile-definition")))
+      if (prop(item, "tile-definition")->type == Roo::Value::Type::NIL)
       {
         missing_mask_source_tile = true;
         break;
@@ -1190,20 +1200,23 @@ namespace Pixils::Tilemap
     }
 
     Roo::sptr_val_v reasons;
-    if (nil_value(base_ref))
+    if (base_ref->type == Roo::Value::Type::NIL)
       reasons.push_back(keyword_value("missing-base-terrain-preview"));
-    if (nil_value(opposing_terrain))
+    if (opposing_terrain->type == Roo::Value::Type::NIL)
       reasons.push_back(keyword_value("missing-opposing-terrain"));
-    if (nil_value(overlay_ref))
+    if (overlay_ref->type == Roo::Value::Type::NIL)
       reasons.push_back(keyword_value("missing-overlay-terrain-preview"));
-    if (nil_value(mask_definition))
+    if (mask_definition->type == Roo::Value::Type::NIL)
       reasons.push_back(keyword_value("missing-mask-definition"));
-    if (nil_value(mask_source)) reasons.push_back(keyword_value("missing-mask-source"));
-    if (!nil_value(mask_source) && seq_children(prop(mask_source, "tiles")).empty())
+    if (mask_source->type == Roo::Value::Type::NIL)
+      reasons.push_back(keyword_value("missing-mask-source"));
+    if (mask_source->type != Roo::Value::Type::NIL &&
+        seq_children(prop(mask_source, "tiles")).empty())
       reasons.push_back(keyword_value("empty-mask-source"));
-    if (!nil_value(base_ref) && nil_value(base_tile))
+    if (base_ref->type != Roo::Value::Type::NIL && base_tile->type == Roo::Value::Type::NIL)
       reasons.push_back(keyword_value("missing-base-tile-definition"));
-    if (!nil_value(overlay_ref) && nil_value(overlay_tile))
+    if (overlay_ref->type != Roo::Value::Type::NIL &&
+        overlay_tile->type == Roo::Value::Type::NIL)
       reasons.push_back(keyword_value("missing-overlay-tile-definition"));
     if (missing_mask_source_tile)
       reasons.push_back(keyword_value("missing-mask-source-tile-definition"));
@@ -1233,32 +1246,33 @@ namespace Pixils::Tilemap
                                            mask_ref,
                                            source_x,
                                            source_y);
-    return map_value({keyword_value("source-layer"),
-                      prop(source_layer, "id"),
-                      keyword_value("ruleset"),
-                      ruleset.id,
-                      keyword_value("rule"),
-                      rule.id,
-                      keyword_value("x"),
-                      Roo::Value::number(source_x),
-                      keyword_value("y"),
-                      Roo::Value::number(source_y),
-                      keyword_value("mask"),
-                      mask_ref,
-                      keyword_value("generated?"),
-                      Roo::Value::boolean(!nil_value(tile)),
-                      keyword_value("generated-tile"),
-                      nil_value(tile) ? Roo::Constant::NIL : transition_tile_ref(tile),
-                      keyword_value("reasons"),
-                      transition_diagnostic_reasons(mask_sets,
-                                                    tile_defs,
-                                                    terrain_set,
-                                                    source_rows,
-                                                    ruleset,
-                                                    rule,
-                                                    mask_ref,
-                                                    source_x,
-                                                    source_y)});
+    return map_value(
+      {keyword_value("source-layer"),
+       prop(source_layer, "id"),
+       keyword_value("ruleset"),
+       ruleset.id,
+       keyword_value("rule"),
+       rule.id,
+       keyword_value("x"),
+       Roo::Value::number(source_x),
+       keyword_value("y"),
+       Roo::Value::number(source_y),
+       keyword_value("mask"),
+       mask_ref,
+       keyword_value("generated?"),
+       Roo::Value::boolean(tile->type != Roo::Value::Type::NIL),
+       keyword_value("generated-tile"),
+       tile->type == Roo::Value::Type::NIL ? Roo::Constant::NIL : transition_tile_ref(tile),
+       keyword_value("reasons"),
+       transition_diagnostic_reasons(mask_sets,
+                                     tile_defs,
+                                     terrain_set,
+                                     source_rows,
+                                     ruleset,
+                                     rule,
+                                     mask_ref,
+                                     source_x,
+                                     source_y)});
   }
 
   bool output_layer_generates_layer(const TerrainStampRuleset& ruleset,
@@ -1267,7 +1281,9 @@ namespace Pixils::Tilemap
   {
     for (const auto& entry : output_entries(ruleset, rule, output_layer))
     {
-      if (nil_value(entry.mask_ref) && nil_value(entry.overlay_ref)) return true;
+      if (entry.mask_ref->type == Roo::Value::Type::NIL &&
+          entry.overlay_ref->type == Roo::Value::Type::NIL)
+        return true;
     }
     return false;
   }
@@ -1299,7 +1315,7 @@ namespace Pixils::Tilemap
     int local_x = x - rect.x;
     int local_y = y - rect.y;
 
-    if (!nil_value(entry.mask_ref))
+    if (entry.mask_ref->type != Roo::Value::Type::NIL)
     {
       auto tile = transition_tile_definition(tilemap,
                                              mask_sets,
@@ -1312,14 +1328,15 @@ namespace Pixils::Tilemap
                                              source_x,
                                              source_y);
       add_unique_transition_tile(result, tile);
-      set_transition_replacement(result,
-                                 local_x,
-                                 local_y,
-                                 nil_value(tile) ? entry.tile : transition_tile_ref(tile));
+      set_transition_replacement(
+        result,
+        local_x,
+        local_y,
+        tile->type == Roo::Value::Type::NIL ? entry.tile : transition_tile_ref(tile));
       return;
     }
 
-    if (!nil_value(entry.overlay_ref))
+    if (entry.overlay_ref->type != Roo::Value::Type::NIL)
     {
       auto tile = transition_overlay_tile_definition(tilemap,
                                                      tile_defs,
@@ -1332,13 +1349,14 @@ namespace Pixils::Tilemap
                                                      source_x,
                                                      source_y);
       add_unique_transition_tile(result, tile);
-      auto replacement = nil_value(tile)
+      auto replacement = tile->type == Roo::Value::Type::NIL
                            ? transition_overlay_ref(ruleset, output_layer, entry.overlay_ref)
                            : transition_tile_ref(tile);
-      set_transition_replacement(result,
-                                 local_x,
-                                 local_y,
-                                 nil_value(replacement) ? entry.tile : replacement);
+      set_transition_replacement(
+        result,
+        local_x,
+        local_y,
+        replacement->type == Roo::Value::Type::NIL ? entry.tile : replacement);
       return;
     }
 
@@ -1517,7 +1535,7 @@ namespace Pixils::Tilemap
     {
       for (const auto& cell : row)
       {
-        if (!nil_value(cell)) return true;
+        if (cell->type != Roo::Value::Type::NIL) return true;
       }
     }
     return false;
@@ -1549,7 +1567,7 @@ namespace Pixils::Tilemap
       for (int x = 0; x < static_cast<int>(row.size()); x++)
       {
         auto replacement = transition_replacement_at(transition_replacements, x, y);
-        if (!nil_value(replacement))
+        if (replacement->type != Roo::Value::Type::NIL)
         {
           out_row.push_back(same_value(prop(replacement, "tileset"), tileset)
                               ? replacement
@@ -1714,7 +1732,7 @@ namespace Pixils::Tilemap
     else
     {
       auto copied = layer_with_tiles(layer, render_rows);
-      if (nil_value(prop(copied, "data-kind")))
+      if (prop(copied, "data-kind")->type == Roo::Value::Type::NIL)
       {
         map_set(copied, "data-kind", keyword_value("tile-ref"));
       }
@@ -1759,7 +1777,7 @@ namespace Pixils::Tilemap
       TileSubstitutionChoice out_choice;
       out_choice.tile = prop(choice, "tile");
       out_choice.weight = int_prop(choice, "weight", 1);
-      if (!nil_value(out_choice.tile) && out_choice.weight > 0)
+      if (out_choice.tile->type != Roo::Value::Type::NIL && out_choice.weight > 0)
       {
         out.push_back(out_choice);
       }
@@ -1786,9 +1804,9 @@ namespace Pixils::Tilemap
   Roo::sptr_val tile_substitution_config(const Roo::sptr_val& tile)
   {
     auto config = prop(tile, "substitution");
-    if (!nil_value(config)) return config;
+    if (config->type != Roo::Value::Type::NIL) return config;
     config = prop(tile, "tile-substitution");
-    if (!nil_value(config)) return config;
+    if (config->type != Roo::Value::Type::NIL) return config;
     return prop(tile, "substitutions");
   }
 
@@ -1798,13 +1816,15 @@ namespace Pixils::Tilemap
   {
     std::vector<TileSubstitutionRule> out;
     auto explicit_rules = prop(opts, "tile-substitution-rules");
-    if (nil_value(explicit_rules)) explicit_rules = prop(tilemap, "tile-substitution-rules");
+    if (explicit_rules->type == Roo::Value::Type::NIL)
+      explicit_rules = prop(tilemap, "tile-substitution-rules");
     for (const auto& rule_value : seq_children(explicit_rules))
     {
       TileSubstitutionRule rule;
       rule.tileset = prop(rule_value, "tileset");
-      rule.tile = nil_value(prop(rule_value, "tile")) ? prop(rule_value, "source-tile")
-                                                      : prop(rule_value, "tile");
+      rule.tile = prop(rule_value, "tile")->type == Roo::Value::Type::NIL
+                    ? prop(rule_value, "source-tile")
+                    : prop(rule_value, "tile");
       rule.algorithm = prop(rule_value, "algorithm");
       rule.seed = int_prop(rule_value, "seed", 0);
       rule.choices = substitution_choices(rule_value);
@@ -1812,7 +1832,7 @@ namespace Pixils::Tilemap
     }
 
     auto tilesets = prop(opts, "tilesets");
-    if (nil_value(tilesets)) tilesets = prop(tilemap, "tilesets");
+    if (tilesets->type == Roo::Value::Type::NIL) tilesets = prop(tilemap, "tilesets");
     for (const auto& tileset : seq_children(tilesets))
     {
       for (const auto& tile : seq_children(prop(tileset, "tiles")))
@@ -1833,7 +1853,8 @@ namespace Pixils::Tilemap
                                         int x,
                                         int y)
   {
-    if (!nil_value(rule.algorithm) && !keyword_named(rule.algorithm, "weighted-random"))
+    if (rule.algorithm->type != Roo::Value::Type::NIL &&
+        !keyword_named(rule.algorithm, "weighted-random"))
     {
       return tile_ref;
     }
@@ -1857,7 +1878,7 @@ namespace Pixils::Tilemap
     int x,
     int y)
   {
-    if (nil_value(tile_ref)) return tile_ref;
+    if (tile_ref->type == Roo::Value::Type::NIL) return tile_ref;
     auto layer_tileset = prop(layer, "tileset");
     for (const auto& rule : rules)
     {
@@ -1894,8 +1915,8 @@ namespace Pixils::Tilemap
   bool show_terrain_rules(const Roo::sptr_val& tilemap, const Roo::sptr_val& opts)
   {
     auto value = prop(opts, "show-terrain-rules?");
-    if (nil_value(value)) value = prop(tilemap, "show-terrain-rules?");
-    if (nil_value(value)) return true;
+    if (value->type == Roo::Value::Type::NIL) value = prop(tilemap, "show-terrain-rules?");
+    if (value->type == Roo::Value::Type::NIL) return true;
     return Roo::is_truthy(*value);
   }
 
@@ -1905,20 +1926,23 @@ namespace Pixils::Tilemap
                                           bool partial)
   {
     auto source_layers_value = prop(opts, "layers");
-    if (nil_value(source_layers_value)) source_layers_value = prop(tilemap, "layers");
+    if (source_layers_value->type == Roo::Value::Type::NIL)
+      source_layers_value = prop(tilemap, "layers");
     auto terrain_sets_value = prop(opts, "terrain-sets");
-    if (nil_value(terrain_sets_value)) terrain_sets_value = prop(tilemap, "terrain-sets");
+    if (terrain_sets_value->type == Roo::Value::Type::NIL)
+      terrain_sets_value = prop(tilemap, "terrain-sets");
     auto rulesets_value = prop(opts, "rulesets");
-    if (nil_value(rulesets_value)) rulesets_value = prop(tilemap, "rulesets");
+    if (rulesets_value->type == Roo::Value::Type::NIL)
+      rulesets_value = prop(tilemap, "rulesets");
 
     auto terrain_sets = terrain_sets_by_id(terrain_sets_value);
     auto tile_ids = tile_ids_by_tileset(prop(tilemap, "tilesets"));
     auto tile_defs = tile_definitions_by_tileset(prop(tilemap, "tilesets"));
-    bool known_tilesets = !nil_value(prop(tilemap, "tilesets"));
+    bool known_tilesets = prop(tilemap, "tilesets")->type != Roo::Value::Type::NIL;
     auto rulesets = terrain_stamp_rulesets(rulesets_value, terrain_sets);
     auto substitution_rules = materialize_tile_substitution_rules(tilemap, opts);
     auto mask_sets = prop(opts, "mask-sets");
-    if (nil_value(mask_sets)) mask_sets = prop(tilemap, "mask-sets");
+    if (mask_sets->type == Roo::Value::Type::NIL) mask_sets = prop(tilemap, "mask-sets");
 
     std::vector<Roo::sptr_val> render_layers;
     std::vector<Roo::sptr_val> transition_tiles;
@@ -1974,7 +1998,7 @@ namespace Pixils::Tilemap
       map_set(result, "source-rect", materialization_rect_value(rect));
     }
     auto transition_tilesets = generated_transition_tilesets_value(transition_tiles);
-    if (!nil_value(transition_tilesets))
+    if (transition_tilesets->type != Roo::Value::Type::NIL)
     {
       map_set(result, "tilesets", transition_tilesets);
     }
@@ -2017,15 +2041,17 @@ namespace Pixils::Tilemap
     if (width < 0 || height < 0) return Roo::Constant::NIL;
 
     auto layers = prop(opts, "layers");
-    if (nil_value(layers)) layers = prop(tilemap, "layers");
+    if (layers->type == Roo::Value::Type::NIL) layers = prop(tilemap, "layers");
     auto terrain_sets_value = prop(opts, "terrain-sets");
-    if (nil_value(terrain_sets_value)) terrain_sets_value = prop(tilemap, "terrain-sets");
+    if (terrain_sets_value->type == Roo::Value::Type::NIL)
+      terrain_sets_value = prop(tilemap, "terrain-sets");
     auto rulesets_value = prop(opts, "rulesets");
-    if (nil_value(rulesets_value)) rulesets_value = prop(tilemap, "rulesets");
+    if (rulesets_value->type == Roo::Value::Type::NIL)
+      rulesets_value = prop(tilemap, "rulesets");
     auto mask_sets = prop(opts, "mask-sets");
-    if (nil_value(mask_sets)) mask_sets = prop(tilemap, "mask-sets");
+    if (mask_sets->type == Roo::Value::Type::NIL) mask_sets = prop(tilemap, "mask-sets");
     auto tilesets = prop(opts, "tilesets");
-    if (nil_value(tilesets)) tilesets = prop(tilemap, "tilesets");
+    if (tilesets->type == Roo::Value::Type::NIL) tilesets = prop(tilemap, "tilesets");
 
     auto terrain_sets = terrain_sets_by_id(terrain_sets_value);
     auto rulesets = terrain_stamp_rulesets(rulesets_value, terrain_sets);
@@ -2055,7 +2081,7 @@ namespace Pixils::Tilemap
               {
                 for (const auto& output_entry : output_entries(ruleset, rule, output_layer))
                 {
-                  if (nil_value(output_entry.mask_ref)) continue;
+                  if (output_entry.mask_ref->type == Roo::Value::Type::NIL) continue;
                   auto entry = transition_mask_diagnostic_entry(tilemap,
                                                                 mask_sets,
                                                                 tile_defs,

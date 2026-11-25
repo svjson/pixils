@@ -25,20 +25,16 @@ namespace Pixils::Tilemap
     return q * divisor == value ? q : q + 1;
   }
 
-  static AxisRange render_axis_range(int size, int offset, int tile_size, int max_count)
+  static AxisRange render_axis_range(int extent, int offset, double cell_size, int count)
   {
-    if (size <= 0 || tile_size <= 0 || max_count <= 0) return {};
-
-    int start = std::max(0, std::min(max_count, std::max(0, offset) / tile_size));
-    int end = std::max(0, std::min(max_count, ceil_positive_div(size + offset, tile_size)));
-    return AxisRange{start, std::max(start, end)};
-  }
-
-  TileDim scaled_tile_size(const Viewport& viewport)
-  {
-    return TileDim{
-      std::max(1, static_cast<int>(std::round(viewport.tile_size.w * viewport.zoom))),
-      std::max(1, static_cast<int>(std::round(viewport.tile_size.h * viewport.zoom)))};
+    if (extent <= 0 || cell_size <= 0.0 || count <= 0) return {};
+    int start =
+      std::clamp(static_cast<int>(std::floor(std::max(0, offset) / cell_size)), 0, count);
+    int end =
+      std::clamp(static_cast<int>(std::ceil(std::max(0, extent + offset) / cell_size)),
+                 start,
+                 count);
+    return AxisRange{start, end};
   }
 
   double scaled_tile_width(const Viewport& viewport)
@@ -51,36 +47,32 @@ namespace Pixils::Tilemap
     return static_cast<double>(viewport.tile_size.h) * viewport.zoom;
   }
 
-  static bool effectively_integer(double value)
+  int cell_x_edge(const Viewport& viewport, int index)
   {
-    return std::abs(value - std::round(value)) < 0.000001;
+    return static_cast<int>(std::round(index * scaled_tile_width(viewport)));
   }
 
-  bool has_fractional_scaled_tile_size(const Viewport& viewport)
+  int cell_y_edge(const Viewport& viewport, int index)
   {
-    return !effectively_integer(scaled_tile_width(viewport)) ||
-           !effectively_integer(scaled_tile_height(viewport));
-  }
-
-  double integer_scaled_tile_zoom(const Viewport& viewport)
-  {
-    double width_zoom =
-      std::ceil(scaled_tile_width(viewport)) / static_cast<double>(viewport.tile_size.w);
-    double height_zoom =
-      std::ceil(scaled_tile_height(viewport)) / static_cast<double>(viewport.tile_size.h);
-    return std::max(width_zoom, height_zoom);
+    return static_cast<int>(std::round(index * scaled_tile_height(viewport)));
   }
 
   RenderRanges render_ranges(const Viewport& viewport)
   {
-    TileDim size = scaled_tile_size(viewport);
-    Pixils::Rect rect =
-      viewport.has_target_rect
-        ? viewport.target_rect
-        : Pixils::Rect{0, 0, viewport.map_width * size.w, viewport.map_height * size.h};
-    return RenderRanges{
-      render_axis_range(rect.w, viewport.offset.x, size.w, viewport.map_width),
-      render_axis_range(rect.h, viewport.offset.y, size.h, viewport.map_height)};
+    Pixils::Rect rect = viewport.has_target_rect
+                          ? viewport.target_rect
+                          : Pixils::Rect{0,
+                                         0,
+                                         cell_x_edge(viewport, viewport.map_width),
+                                         cell_y_edge(viewport, viewport.map_height)};
+    return RenderRanges{render_axis_range(rect.w,
+                                          viewport.offset.x,
+                                          scaled_tile_width(viewport),
+                                          viewport.map_width),
+                        render_axis_range(rect.h,
+                                          viewport.offset.y,
+                                          scaled_tile_height(viewport),
+                                          viewport.map_height)};
   }
 
   Viewport make_viewport(int map_width,
@@ -116,11 +108,12 @@ namespace Pixils::Tilemap
 
   Pixils::Rect tile_rect(const Viewport& viewport, int x, int y)
   {
-    TileDim size = scaled_tile_size(viewport);
-    return Pixils::Rect{(x * size.w) - viewport.render_offset.x,
-                        (y * size.h) - viewport.render_offset.y,
-                        size.w,
-                        size.h};
+    int left = cell_x_edge(viewport, x);
+    int top = cell_y_edge(viewport, y);
+    return Pixils::Rect{left - viewport.render_offset.x,
+                        top - viewport.render_offset.y,
+                        cell_x_edge(viewport, x + 1) - left,
+                        cell_y_edge(viewport, y + 1) - top};
   }
 
   static void pad_axis_range(AxisRange* range, int before, int after, int max_count)

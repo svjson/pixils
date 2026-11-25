@@ -52,6 +52,21 @@
                                      :tile-refs [:door]})
               :layer-id))))
 
+(deftest find-layer-cells-keeps-quoted-nil-symbol
+  (let [tilemap {:width 1
+                 :height 1
+                 :layers [{:id :base
+                           :role :source
+                           :data-kind :tile-ref
+                           :tiles [['nil]]}]}]
+    (is (= [{:position {:x 0 :y 0}
+             :x 0
+             :y 0
+             :layer-id :base
+             :layer-index 0
+             :tile-ref 'nil}]
+           (ops/find-layer-cells tilemap {})))))
+
 (def brush-test-tilemap
   {:width 5
    :height 4

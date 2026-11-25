@@ -21,7 +21,6 @@ namespace Pixils::Tilemap
     {
       auto value = Roo::Dict::get_property(*opts, "show-grid?");
       if (!value || value->type == Roo::Value::Type::NIL ||
-          (value->type == Roo::Value::Type::SYMBOL && value->str() == "nil") ||
           (value->type == Roo::Value::Type::BOOL && !Roo::is_truthy(*value)))
       {
         return std::nullopt;
@@ -40,9 +39,9 @@ namespace Pixils::Tilemap
       return Roo::obj<Pixils::Color>(*value);
     }
 
-    int grid_line_position(int index, int max_count, int tile_size, int offset)
+    int grid_line_position(int index, int max_count, int edge, int offset)
     {
-      int position = (index * tile_size) - offset;
+      int position = edge - offset;
       return index == max_count ? position - 1 : position;
     }
 
@@ -60,36 +59,40 @@ namespace Pixils::Tilemap
     int y_count = input.ranges.y.end - input.ranges.y.start;
     if (x_count <= 0 || y_count <= 0) return;
 
-    TileDim tile_size = scaled_tile_size(input);
     SDL_SetRenderDrawBlendMode(rc.renderer, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(rc.renderer, color->r, color->g, color->b, color->a);
 
     int y_start = grid_line_position(input.ranges.y.start,
                                      input.map_height,
-                                     tile_size.h,
+                                     cell_y_edge(input, input.ranges.y.start),
                                      input.render_offset.y);
     int y_end = grid_line_position(input.ranges.y.end,
                                    input.map_height,
-                                   tile_size.h,
+                                   cell_y_edge(input, input.ranges.y.end),
                                    input.render_offset.y);
     for (int index = input.ranges.x.start; index <= input.ranges.x.end; index++)
     {
-      int x = grid_line_position(index, input.map_width, tile_size.w, input.render_offset.x);
+      int x = grid_line_position(index,
+                                 input.map_width,
+                                 cell_x_edge(input, index),
+                                 input.render_offset.x);
       SDL_RenderLine(rc.renderer, x, y_start, x, y_end);
     }
 
     int x_start = grid_line_position(input.ranges.x.start,
                                      input.map_width,
-                                     tile_size.w,
+                                     cell_x_edge(input, input.ranges.x.start),
                                      input.render_offset.x);
     int x_end = grid_line_position(input.ranges.x.end,
                                    input.map_width,
-                                   tile_size.w,
+                                   cell_x_edge(input, input.ranges.x.end),
                                    input.render_offset.x);
     for (int index = input.ranges.y.start; index <= input.ranges.y.end; index++)
     {
-      int y =
-        grid_line_position(index, input.map_height, tile_size.h, input.render_offset.y);
+      int y = grid_line_position(index,
+                                 input.map_height,
+                                 cell_y_edge(input, index),
+                                 input.render_offset.y);
       SDL_RenderLine(rc.renderer, x_start, y, x_end, y);
     }
     SDL_SetRenderDrawBlendMode(rc.renderer, SDL_BLENDMODE_NONE);

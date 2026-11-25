@@ -97,6 +97,30 @@
              :tileset :world
              :tiles [[:blue]]}]})
 
+(defun color-row-tilemap
+  "Builds a row of distinct tiles for scaling proofs.
+
+   Returns:
+   A three-cell tilemap with red, blue, and green tiles."
+  []
+  {:width 3
+   :height 1
+   :tile-size 2
+   :tilesets [{:id :world
+               :tiles [{:id :red
+                        :type :color
+                        :color {:r 239 :g 71 :b 111 :a 255}}
+                       {:id :blue
+                        :type :color
+                        :color {:r 45 :g 137 :b 239 :a 255}}
+                       {:id :green
+                        :type :color
+                        :color {:r 72 :g 189 :b 117 :a 255}}]}]
+   :layers [{:id :row
+             :data-kind :tile-ref
+             :tileset :world
+             :tiles [[:red :blue :green]]}]})
+
 (defun rendered-tile-colors
   "Draws one tile through the public render API and samples its framebuffer.
 
@@ -171,6 +195,114 @@
                                      {:layers [:red-layer :blue-layer]
                                       :hidden-layers [1]}
                                      sample)]))))
+
+(deftest tilemap!/scales-each-tile-at-fractional-cell-size
+  (is (= [{:r 239 :g 71 :b 111 :a 255}
+          {:r 45 :g 137 :b 239 :a 255}
+          {:r 72 :g 189 :b 117 :a 255}
+          {:r 72 :g 189 :b 117 :a 255}]
+         (rendered-tilemap-colors (color-row-tilemap)
+                                   {:zoom 1.25
+                                    :scaling {:mode :tiles}}
+                                   [{:x 2 :y 1}
+                                    {:x 3 :y 1}
+                                    {:x 5 :y 1}
+                                    {:x 7 :y 1}]))))
+
+(deftest tilemap!/scales-a-natural-size-tilemap-to-the-current-surface
+  (is (= [{:r 239 :g 71 :b 111 :a 255}
+          {:r 105 :g 116 :b 199 :a 255}
+          {:r 45 :g 137 :b 239 :a 255}]
+         (rendered-tilemap-colors (color-row-tilemap)
+                                   {:zoom 1.25
+                                    :scaling {:mode :tilemap}}
+                                   [{:x 0 :y 0} {:x 2 :y 0} {:x 3 :y 0}]))))
+
+(deftest tilemap!/places-a-composited-tilemap-at-the-target-origin
+  (is (= [{:r 239 :g 71 :b 111 :a 255}
+          {:r 45 :g 137 :b 239 :a 255}]
+         (rendered-tilemap-colors (color-row-tilemap)
+                                   {:zoom 1.25
+                                    :target-rect {:x 2 :y 1 :w 5 :h 5}
+                                    :scaling {:mode :tilemap}}
+                                   [{:x 2 :y 1} {:x 5 :y 1}]))))
+
+(deftest tilemap!/defaults-to-natural-size-tilemap-scaling
+  (let [tilemap (color-row-tilemap)
+        samples [{:x 2 :y 1} {:x 5 :y 1}]
+        opts {:zoom 1.25
+              :target-rect {:x 0 :y 0 :w 8 :h 8}}
+        default (rendered-tilemap-colors tilemap opts samples)
+        composite (rendered-tilemap-colors tilemap
+                                            (assoc opts :scaling {:mode :tilemap})
+                                            samples)
+        tiles (rendered-tilemap-colors tilemap
+                                        (assoc opts :scaling {:mode :tiles})
+                                        samples)]
+    (is (= composite default))
+    (is (not= tiles default))))
+
+(deftest tilemap!/aligns-grid-with-fractionally-scaled-cells
+  (is (= [{:r 18 :g 21 :b 24 :a 255}
+          {:r 18 :g 21 :b 24 :a 255}]
+         (rendered-tilemap-colors (color-row-tilemap)
+                                   {:zoom 1.25
+                                    :show-grid? true
+                                    :target-rect {:x 0 :y 0 :w 8 :h 8}}
+                                   [{:x 3 :y 1} {:x 5 :y 1}]))))
+
+(deftest tilemap!/keeps-natural-source-sampling-across-zoom-history
+  (let [app (px/make-app {:package-root "."
+                          :buffer-width 80
+                          :buffer-height 8})
+        tilemap {:width 3
+                 :height 1
+                 :tile-size 4
+                 :tilesets [{:id :world
+                             :tiles [{:id :striped
+                                      :type :image
+                                      :image :zoom-history/striped}]}]
+                 :layers [{:id :row
+                           :data-kind :tile-ref
+                           :tileset :world
+                           :tiles [[:striped :striped :striped]]}]}
+        opts {:zoom 0.55
+              :target-rect {:x 0 :y 0 :w 80 :h 8}}
+        state {:tilemap tilemap
+               :render-opts opts}
+        samples [0 1 2 3 4 5 6 7]]
+    (px/eval! app
+              "(ns pixils.tilemap.scenario.zoom-history-probe
+                 (:require pixils
+                           [pixils.render :as r]
+                           [pixils.resource :as res]
+                           [pixils.tilemap.render :as render]))
+
+               (pixils/defmode zoom-history-probe
+                 {:render (fn [state _ctx]
+                            (res/create-bundle! :zoom-history)
+                            (when (empty? (res/list-images :zoom-history))
+                              (res/create-image! :zoom-history/striped
+                                                 {:size {:w 4 :h 4}}
+                                                 (fn []
+                                                   (r/rect! {:x 0 :y 0 :w 2 :h 4}
+                                                            {:fill true
+                                                             :color {:r 239 :g 71 :b 111 :a 255}})
+                                                   (r/rect! {:x 2 :y 0 :w 2 :h 4}
+                                                            {:fill true
+                                                             :color {:r 45 :g 137 :b 239 :a 255}}))))
+                            (render/tilemap! (:tilemap state) (:render-opts state)))})")
+    (px/push-mode-with-state! app 'zoom-history-probe state)
+    (px/render! app)
+    (let [before (for [x samples]
+                   (px/rendered-pixel app x 1))]
+      (doseq [zoom [0.56 0.2 0.55]]
+        (px/set-active-state! app (assoc state :render-opts (assoc opts :zoom zoom)))
+        (px/render! app))
+      (let [after (for [x samples]
+                    (px/rendered-pixel app x 1))]
+        (is (not= (head before) (nth before 1)))
+        (is (= before after))))))
 
 (deftest tilemap!/draws-grid-without-selected-layers
   (is (= [{:r 18 :g 21 :b 24 :a 255}

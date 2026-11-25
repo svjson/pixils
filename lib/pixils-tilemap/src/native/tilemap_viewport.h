@@ -85,17 +85,6 @@ namespace Pixils::Tilemap
                          const std::optional<Pixils::Rect>& target_rect);
 
   /**
-   * @brief Return rounded, positive cell dimensions at the pass zoom.
-   *
-   * The integer dimensions match cell placement and visible-range culling.
-   * Fractional render planning uses the unrounded dimensions separately.
-   *
-   * @param viewport Geometry for the current render pass.
-   * @return Cell width and height, each at least one pixel.
-   */
-  TileDim scaled_tile_size(const Viewport& viewport);
-
-  /**
    * @brief Return the unrounded scaled cell width.
    *
    * @param viewport Geometry for the current render pass.
@@ -112,28 +101,32 @@ namespace Pixils::Tilemap
   double scaled_tile_height(const Viewport& viewport);
 
   /**
-   * @brief Report whether either scaled cell dimension is fractional.
+   * @brief Return a horizontal cell boundary in target pixels.
+   *
+   * Boundaries are rounded independently so tiles and grid lines share the
+   * same geometry at fractional zoom.
    *
    * @param viewport Geometry for the current render pass.
-   * @return True when fractional rendering is needed for either axis.
+   * @param index Zero-based column boundary.
+   * @return Horizontal boundary before the render offset is applied.
    */
-  bool has_fractional_scaled_tile_size(const Viewport& viewport);
+  int cell_x_edge(const Viewport& viewport, int index);
 
   /**
-   * @brief Find a zoom whose scaled cell dimensions are integral.
+   * @brief Return a vertical cell boundary in target pixels.
    *
-   * The fractional rendering path uses this zoom for its source texture.
-   *
-   * @param viewport Geometry at the requested zoom.
-   * @return Source zoom that covers at least the requested cell dimensions.
+   * @param viewport Geometry for the current render pass.
+   * @param index Zero-based row boundary.
+   * @return Vertical boundary before the render offset is applied.
    */
-  double integer_scaled_tile_zoom(const Viewport& viewport);
+  int cell_y_edge(const Viewport& viewport, int index);
 
   /**
    * @brief Calculate visible half-open cell intervals for pass geometry.
    *
    * The intervals are clamped to map dimensions and include partially
-   * visible cells before any tile-overflow padding is applied.
+   * visible cells before any tile-overflow padding is applied. Selection uses
+   * the requested fractional cell dimensions.
    *
    * @param viewport Geometry and target extent for a render pass.
    * @return Horizontal and vertical cell intervals.
@@ -146,7 +139,8 @@ namespace Pixils::Tilemap
    * @param viewport Geometry including zoom and target-relative offset.
    * @param x Zero-based column index.
    * @param y Zero-based row index.
-   * @return Pixel rectangle for the selected cell.
+   * @return Pixel rectangle for the selected cell, bounded by independently
+   *   rounded edges during direct tile scaling.
    */
   Pixils::Rect tile_rect(const Viewport& viewport, int x, int y);
 
