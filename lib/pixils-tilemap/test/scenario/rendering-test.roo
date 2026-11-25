@@ -42,6 +42,61 @@
   (for [sample samples]
       (px/rendered-pixel app (:x sample) (:y sample)))))
 
+(defun rendered-tilemap-colors
+  "Renders through the public tilemap API and samples its framebuffer.
+
+   Args:
+   - `tilemap`: Tilemap passed to the public renderer.
+   - `opts`: Rendering options.
+   - `samples`: Pixel coordinates to read after rendering.
+
+   Returns:
+   A sequence of sampled RGBA color maps."
+  [tilemap opts samples]
+  (let [app (px/make-app {:package-root "."
+                          :buffer-width 8
+                          :buffer-height 8})]
+    (px/eval!
+     app
+     "(ns pixils.tilemap.scenario.tilemap-probe
+        (:require pixils
+                  [pixils.tilemap.render :as render]))
+
+      (pixils/defmode tilemap-probe
+        {:render (fn [state _ctx]
+                   (render/tilemap! (:tilemap state) (:render-opts state)))})")
+    (px/push-mode-with-state! app 'tilemap-probe
+                              {:tilemap tilemap
+                               :render-opts opts})
+    (px/render! app)
+    (for [sample samples]
+      (px/rendered-pixel app (:x sample) (:y sample)))))
+
+(defun color-layer-tilemap
+  "Builds a tilemap with two opaque color layers for rendering proofs.
+
+   Returns:
+   A tilemap with a red layer below a blue layer."
+  []
+  {:width 1
+   :height 1
+   :tile-size 4
+   :tilesets [{:id :world
+               :tiles [{:id :red
+                        :type :color
+                        :color {:r 239 :g 71 :b 111 :a 255}}
+                       {:id :blue
+                        :type :color
+                        :color {:r 45 :g 137 :b 239 :a 255}}]}]
+   :layers [{:id :red-layer
+             :data-kind :tile-ref
+             :tileset :world
+             :tiles [[:red]]}
+            {:id :blue-layer
+             :data-kind :tile-ref
+             :tileset :world
+             :tiles [[:blue]]}]})
+
 (defun rendered-tile-colors
   "Draws one tile through the public render API and samples its framebuffer.
 
@@ -89,6 +144,41 @@
     (px/render! app)
     (for [sample samples]
       (px/rendered-pixel app (:x sample) (:y sample)))))
+
+
+;; pixils.tilemap.render/tilemap!
+
+(deftest tilemap!/renders-selected-layers-in-given-order
+  (let [tilemap (color-layer-tilemap)
+        sample [{:x 2 :y 2}]]
+    (is (= [[{:r 45 :g 137 :b 239 :a 255}]
+            [{:r 239 :g 71 :b 111 :a 255}]]
+           [(rendered-tilemap-colors tilemap {} sample)
+            (rendered-tilemap-colors tilemap
+                                     {:layers [:unknown :blue-layer :red-layer]}
+                                     sample)]))))
+
+(deftest tilemap!/hides-selected-layers-by-id-or-index
+  (let [tilemap (color-layer-tilemap)
+        sample [{:x 2 :y 2}]]
+    (is (= [[{:r 239 :g 71 :b 111 :a 255}]
+            [{:r 239 :g 71 :b 111 :a 255}]]
+           [(rendered-tilemap-colors tilemap
+                                     {:layers [:red-layer :blue-layer]
+                                      :hidden-layers [:blue-layer]}
+                                     sample)
+            (rendered-tilemap-colors tilemap
+                                     {:layers [:red-layer :blue-layer]
+                                      :hidden-layers [1]}
+                                     sample)]))))
+
+(deftest tilemap!/draws-grid-without-selected-layers
+  (is (= [{:r 18 :g 21 :b 24 :a 255}
+          {:r 0 :g 0 :b 0 :a 255}]
+         (rendered-tilemap-colors (color-layer-tilemap)
+                                   {:layers []
+                                    :show-grid? true}
+                                   [{:x 0 :y 2} {:x 2 :y 2}]))))
 
 
 ;; pixils.tilemap.render/tile!
@@ -398,6 +488,37 @@
                      :tiles [[:floor]]}]}
           {:show-grid? false}
           [{:x 0 :y 2}]))))
+
+(deftest render-layers!/draws-only-grid-for-empty-layer-selection
+  (let [tilemap {:width 2
+                 :height 2
+                 :tile-size 2
+                 :tilesets [{:id :world
+                             :tiles [{:id :floor
+                                      :type :color
+                                      :color {:r 45 :g 137 :b 239 :a 255}}]}]
+                 :layers [{:data-kind :tile-ref
+                           :tileset :world
+                           :tiles [[:floor :floor]
+                                   [:floor :floor]]}]}
+        opts {:layers []
+              :offset {:x 1 :y 1}
+              :zoom 2
+              :show-grid? true
+              :target-rect {:x 0 :y 0 :w 5 :h 5}}
+        background (rendered-colors (assoc tilemap :layers [])
+                                    (assoc opts :show-grid? false)
+                                    [{:x 2 :y 2} {:x 7 :y 1}])]
+    (is (= [{:r 18 :g 21 :b 24 :a 255}
+            (head background)
+            {:r 18 :g 21 :b 24 :a 255}
+            (nth background 1)]
+           (rendered-colors tilemap
+                            opts
+                            [{:x 3 :y 1}
+                             {:x 2 :y 2}
+                             {:x 1 :y 3}
+                             {:x 7 :y 1}])))))
 
 (deftest render-layers!/renders-grid-after-fractional-target-rendering
   (is (= [{:r 18 :g 21 :b 24 :a 255}]

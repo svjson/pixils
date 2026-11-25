@@ -28,3 +28,43 @@
    Returns:
    Nil."
   ri/tile!)
+
+(defun tilemap!
+  "Renders a tilemap through the native renderer.
+
+   Without `:layers`, layers render in tilemap order. With `:layers`, the
+   supplied layer IDs render in the order given; an empty sequence draws no
+   layers, and unknown IDs are ignored. Repeated IDs draw their layer again.
+   `:hidden-layers` excludes every occurrence of a layer ID or a zero-based
+   index in the selected sequence. Grid rendering still works when no layers
+   are selected.
+
+   Tilesets may be supplied by the tilemap or by `:tilesets` in `opts`.
+   Other rendering options include pixel `:offset`, `:zoom`, `:target-rect`,
+   `:show-grid?`, and `:tile-substitutions`.
+
+   Args:
+   - `tilemap`: Tilemap with dimensions, tile size, and ordered layers.
+   - `opts`: Rendering options and optional layer selection.
+
+   Returns:
+   An unspecified value."
+  [tilemap opts]
+  (let [opts (or opts {})
+        map-layers (or (:layers tilemap) [])
+        layers (if (contains-key? opts :layers)
+                 (keep (:layers opts)
+                       (fn [id]
+                         (find-first map-layers
+                                     (fn [layer]
+                                       (= id (:id layer))))))
+                 map-layers)
+        hidden (or (:hidden-layers opts) [])
+        hidden-indices (keep (for-indexed [index layer layers]
+                               {:index index :layer layer})
+                             (fn [entry]
+                               (when (or (contains? hidden (:index entry))
+                                         (contains? hidden (-> entry :layer :id)))
+                                 (:index entry))))]
+    (ri/render-layers! tilemap
+                       (assoc opts :layers layers :hidden-layers hidden-indices))))
