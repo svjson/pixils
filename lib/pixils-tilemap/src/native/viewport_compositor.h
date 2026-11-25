@@ -25,8 +25,8 @@ namespace Pixils::Tilemap
    * @param viewport Requested destination viewport.
    * @param padding Cell overhang padding computed from the selected layers.
    * @param draw_source Draw the selected layers at the source viewport.
-   * @return True after rendering, including an empty clip; false when a
-   *   compositor texture or source plan cannot be created.
+   * @return True after rendering, including an empty clip; false when the
+   *   viewport cannot be composited or a usable texture is unavailable.
    */
   bool render_composited_viewport(Pixils::RenderContext& context,
                                   const Viewport& viewport,

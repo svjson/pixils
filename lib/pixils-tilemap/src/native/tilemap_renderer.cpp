@@ -314,12 +314,11 @@ namespace Pixils::Tilemap
       {
         render_layer_sequence(roo_context, rc, source_input, lookup, layers, hidden);
       };
-      if (!render_composited_viewport(rc, input, padding, draw_source))
+      if (render_composited_viewport(rc, input, padding, draw_source))
       {
-        throw std::runtime_error("tilemap scaling could not create its render texture");
+        draw_grid_overlay_with_target_clip(roo_context, rc, opts, input);
+        return true;
       }
-      draw_grid_overlay_with_target_clip(roo_context, rc, opts, input);
-      return true;
     }
 
     std::optional<Pixils::Rect> previous_clip = rc.current_clip_rect;

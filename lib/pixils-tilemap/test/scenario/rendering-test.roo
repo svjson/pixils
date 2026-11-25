@@ -218,6 +218,16 @@
                                     :scaling {:mode :tilemap}}
                                    [{:x 0 :y 0} {:x 2 :y 0} {:x 3 :y 0}]))))
 
+(deftest tilemap!/draws-directly-when-compositor-source-is-too-large
+  (is (= [{:r 239 :g 71 :b 111 :a 255}
+          {:r 45 :g 137 :b 239 :a 255}
+          {:r 72 :g 189 :b 117 :a 255}]
+         (rendered-tilemap-colors (assoc (color-row-tilemap) :tile-size 1000000000)
+                                   {:zoom 0.000000001
+                                    :target-rect {:x 0 :y 0 :w 8 :h 8}
+                                    :scaling {:mode :tilemap}}
+                                   [{:x 0 :y 0} {:x 1 :y 0} {:x 2 :y 0}]))))
+
 (deftest tilemap!/places-a-composited-tilemap-at-the-target-origin
   (is (= [{:r 239 :g 71 :b 111 :a 255}
           {:r 45 :g 137 :b 239 :a 255}]

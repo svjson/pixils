@@ -107,7 +107,8 @@ Useful renderer options:
 - `:scaling` defaults to `{:mode :tilemap}`: render at natural tile size and
   scale the visible result with linear interpolation. `{:mode :tiles}` scales
   each tile directly. Tilemap scaling uses the current render surface when
-  `:target-rect` is absent.
+  `:target-rect` is absent. If its offscreen texture is unavailable, rendering
+  uses direct tile scaling for that pass.
 - `:tile-substitutions` maps tile refs to replacement tile refs, or maps with
   `{:tile replacement :render-opts opts}`.
 - `:show-grid?` draws the grid overlay: `true` uses its default color, while a

@@ -4,13 +4,16 @@
 #include <pixils/sdl_render.h>
 
 #include <SDL3/SDL_blendmode.h>
+#include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_render.h>
-#include <SDL3/SDL_version.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 
 namespace Pixils::Tilemap
 {
@@ -51,7 +54,6 @@ namespace Pixils::Tilemap
     struct ViewportCompositePlan
     {
       Viewport source_input;
-      TileDim source_tile_size;
       double scale_x = 1.0;
       double scale_y = 1.0;
       int source_start_x = 0;
@@ -60,18 +62,21 @@ namespace Pixils::Tilemap
       int source_h = 0;
     };
 
-    int viewport_compositor_cache_capacity(int value)
+    int bucketed_capacity(int required, int maximum)
     {
-      if (value <= 0) return 0;
-      int bucket = VIEWPORT_COMPOSITOR_CACHE_BUCKET_SIZE;
-      return ((value + bucket - 1) / bucket) * bucket;
+      std::int64_t bucket = VIEWPORT_COMPOSITOR_CACHE_BUCKET_SIZE;
+      std::int64_t rounded =
+        ((static_cast<std::int64_t>(required) + bucket - 1) / bucket) * bucket;
+      return static_cast<int>(std::min<std::int64_t>(rounded, maximum));
     }
 
-    int viewport_compositor_cache_grown_capacity(int required, int existing)
+    int grown_capacity(int required, int existing, int maximum)
     {
       if (required <= existing) return existing;
-      int rounded = viewport_compositor_cache_capacity(required);
-      return existing > 0 ? std::max(rounded, existing * 2) : rounded;
+      std::int64_t doubled = static_cast<std::int64_t>(existing) * 2;
+      return static_cast<int>(std::min<std::int64_t>(
+        std::max<std::int64_t>(bucketed_capacity(required, maximum), doubled),
+        maximum));
     }
 
     std::optional<ViewportCompositePlan> viewport_composite_plan(const Viewport& input)
@@ -79,26 +84,40 @@ namespace Pixils::Tilemap
       ViewportCompositePlan plan;
       plan.source_input = input;
       plan.source_input.zoom = 1.0;
-      plan.source_tile_size = input.tile_size;
-      plan.scale_x = scaled_tile_width(input) / static_cast<double>(plan.source_tile_size.w);
-      plan.scale_y =
-        scaled_tile_height(input) / static_cast<double>(plan.source_tile_size.h);
-      if (plan.scale_x <= 0.0 || plan.scale_y <= 0.0) return std::nullopt;
+      plan.scale_x = scaled_tile_width(input) / static_cast<double>(input.tile_size.w);
+      plan.scale_y = scaled_tile_height(input) / static_cast<double>(input.tile_size.h);
+      if (!std::isfinite(plan.scale_x) || !std::isfinite(plan.scale_y) ||
+          plan.scale_x <= 0.0 || plan.scale_y <= 0.0)
+      {
+        return std::nullopt;
+      }
 
       double source_x = static_cast<double>(input.offset.x) / plan.scale_x;
       double source_y = static_cast<double>(input.offset.y) / plan.scale_y;
+      if (!std::isfinite(source_x) || !std::isfinite(source_y) ||
+          std::floor(source_x) < std::numeric_limits<int>::min() ||
+          std::floor(source_x) > std::numeric_limits<int>::max() ||
+          std::floor(source_y) < std::numeric_limits<int>::min() ||
+          std::floor(source_y) > std::numeric_limits<int>::max())
+      {
+        return std::nullopt;
+      }
       plan.source_start_x = static_cast<int>(std::floor(source_x));
       plan.source_start_y = static_cast<int>(std::floor(source_y));
       double frac_x = source_x - static_cast<double>(plan.source_start_x);
       double frac_y = source_y - static_cast<double>(plan.source_start_y);
-      plan.source_w = std::max(
-        1,
-        static_cast<int>(
-          std::ceil(static_cast<double>(input.target_rect.w) / plan.scale_x + frac_x)));
-      plan.source_h = std::max(
-        1,
-        static_cast<int>(
-          std::ceil(static_cast<double>(input.target_rect.h) / plan.scale_y + frac_y)));
+      double source_w =
+        std::ceil(static_cast<double>(input.target_rect.w) / plan.scale_x + frac_x);
+      double source_h =
+        std::ceil(static_cast<double>(input.target_rect.h) / plan.scale_y + frac_y);
+      if (!std::isfinite(source_w) || !std::isfinite(source_h) ||
+          source_w > std::numeric_limits<int>::max() ||
+          source_h > std::numeric_limits<int>::max())
+      {
+        return std::nullopt;
+      }
+      plan.source_w = std::max(1, static_cast<int>(source_w));
+      plan.source_h = std::max(1, static_cast<int>(source_h));
       plan.source_input.offset.x = plan.source_start_x;
       plan.source_input.offset.y = plan.source_start_y;
       plan.source_input.render_offset = plan.source_input.offset;
@@ -112,66 +131,73 @@ namespace Pixils::Tilemap
                                                                int required_w,
                                                                int required_h)
     {
-      if (!rc.renderer || !rc.asset_registry || required_w <= 0 || required_h <= 0)
+      if (!rc.renderer || !rc.asset_registry)
+      {
+        throw std::runtime_error(
+          "tilemap compositor requires a renderer and asset registry");
+      }
+
+      SDL_PropertiesID properties = SDL_GetRendererProperties(rc.renderer);
+      Sint64 renderer_maximum =
+        SDL_GetNumberProperty(properties, SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER, 0);
+      int maximum = renderer_maximum > 0
+                      ? static_cast<int>(std::min<Sint64>(renderer_maximum,
+                                                          std::numeric_limits<int>::max()))
+                      : std::numeric_limits<int>::max();
+      if (required_w > maximum || required_h > maximum) return {};
+
+      rc.asset_registry->create_dynamic_bundle(VIEWPORT_COMPOSITOR_CACHE_BUNDLE);
+      auto generated_sizes =
+        rc.asset_registry->generated_image_sizes(VIEWPORT_COMPOSITOR_CACHE_BUNDLE);
+      auto generated_size = generated_sizes.find(VIEWPORT_COMPOSITOR_CACHE_ASSET);
+      SDL_Texture* existing = rc.asset_registry->get_image(VIEWPORT_COMPOSITOR_CACHE_BUNDLE,
+                                                           VIEWPORT_COMPOSITOR_CACHE_ASSET);
+      if (existing && generated_size != generated_sizes.end() &&
+          generated_size->second.w >= required_w && generated_size->second.h >= required_h)
+      {
+        return ViewportCompositeTexture{existing,
+                                        generated_size->second.w,
+                                        generated_size->second.h};
+      }
+
+      int existing_w =
+        generated_size != generated_sizes.end() ? generated_size->second.w : 0;
+      int existing_h =
+        generated_size != generated_sizes.end() ? generated_size->second.h : 0;
+      int capacity_w = grown_capacity(required_w, existing_w, maximum);
+      int capacity_h = grown_capacity(required_h, existing_h, maximum);
+      std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> texture(
+        Pixils::create_texture_nearest(rc.renderer,
+                                       SDL_PIXELFORMAT_RGBA8888,
+                                       SDL_TEXTUREACCESS_TARGET,
+                                       capacity_w,
+                                       capacity_h),
+        SDL_DestroyTexture);
+      if (!texture && (capacity_w != required_w || capacity_h != required_h))
+      {
+        capacity_w = required_w;
+        capacity_h = required_h;
+        texture.reset(Pixils::create_texture_nearest(rc.renderer,
+                                                     SDL_PIXELFORMAT_RGBA8888,
+                                                     SDL_TEXTUREACCESS_TARGET,
+                                                     capacity_w,
+                                                     capacity_h));
+      }
+      if (!texture) return {};
+
+      if (!SDL_SetTextureBlendMode(texture.get(), SDL_BLENDMODE_BLEND) ||
+          !SDL_SetTextureScaleMode(texture.get(), SDL_SCALEMODE_LINEAR))
       {
         return {};
       }
-
-      try
-      {
-        rc.asset_registry->create_dynamic_bundle(VIEWPORT_COMPOSITOR_CACHE_BUNDLE);
-        auto generated_sizes =
-          rc.asset_registry->generated_image_sizes(VIEWPORT_COMPOSITOR_CACHE_BUNDLE);
-        auto generated_size = generated_sizes.find(VIEWPORT_COMPOSITOR_CACHE_ASSET);
-        SDL_Texture* existing =
-          rc.asset_registry->get_image(VIEWPORT_COMPOSITOR_CACHE_BUNDLE,
-                                       VIEWPORT_COMPOSITOR_CACHE_ASSET);
-        if (existing && generated_size != generated_sizes.end() &&
-            generated_size->second.w >= required_w && generated_size->second.h >= required_h)
-        {
-          return ViewportCompositeTexture{existing,
-                                          generated_size->second.w,
-                                          generated_size->second.h};
-        }
-
-        if (existing || generated_size != generated_sizes.end())
-        {
-          rc.asset_registry->remove_image(VIEWPORT_COMPOSITOR_CACHE_BUNDLE,
-                                          VIEWPORT_COMPOSITOR_CACHE_ASSET);
-        }
-
-        int existing_w =
-          generated_size != generated_sizes.end() ? generated_size->second.w : 0;
-        int existing_h =
-          generated_size != generated_sizes.end() ? generated_size->second.h : 0;
-        int capacity_w = viewport_compositor_cache_grown_capacity(required_w, existing_w);
-        int capacity_h = viewport_compositor_cache_grown_capacity(required_h, existing_h);
-        std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> texture(
-          Pixils::create_texture_nearest(rc.renderer,
-                                         SDL_PIXELFORMAT_RGBA8888,
-                                         SDL_TEXTUREACCESS_TARGET,
-                                         capacity_w,
-                                         capacity_h),
-          SDL_DestroyTexture);
-        if (!texture) return {};
-
-        SDL_SetTextureBlendMode(texture.get(), SDL_BLENDMODE_BLEND);
-#if SDL_VERSION_ATLEAST(3, 0, 0)
-        SDL_SetTextureScaleMode(texture.get(), SDL_SCALEMODE_LINEAR);
-#endif
-        SDL_Texture* committed = texture.get();
-        rc.asset_registry->add_generated_image(VIEWPORT_COMPOSITOR_CACHE_BUNDLE,
-                                               VIEWPORT_COMPOSITOR_CACHE_ASSET,
-                                               committed,
-                                               nullptr,
-                                               Pixils::Dimension{capacity_w, capacity_h});
-        texture.release();
-        return ViewportCompositeTexture{committed, capacity_w, capacity_h};
-      }
-      catch (...)
-      {
-        return {};
-      }
+      SDL_Texture* committed = texture.get();
+      rc.asset_registry->add_generated_image(VIEWPORT_COMPOSITOR_CACHE_BUNDLE,
+                                             VIEWPORT_COMPOSITOR_CACHE_ASSET,
+                                             committed,
+                                             nullptr,
+                                             Pixils::Dimension{capacity_w, capacity_h});
+      texture.release();
+      return ViewportCompositeTexture{committed, capacity_w, capacity_h};
     }
 
   } // namespace
