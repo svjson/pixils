@@ -1,0 +1,103 @@
+(ns pixils.form.scenario.dictionary-test
+  (:require proof.core
+            proof.fixture
+            [proof.scenario :as s]
+            [pixils.test :as px]))
+
+(deffixture app {:kind :scoped}
+  (let [app (px/make-app {:package-root "."
+                          :buffer-width 900
+                          :buffer-height 600
+                          :render-backend false})]
+    (px/eval-file! app "assets/roo/pixils/form/fixture/dictionary.roo")
+    (px/push-mode! app 'dictionary-probe)
+    (px/settle-layout! app)
+    app))
+
+
+
+;; Dictionary form interactions
+
+(deftest dictionary/edits-a-nested-value
+  [app]
+  (s/when []
+    (px/click! app (px/find-view app "ui/text-input-inner"))
+    (px/press-key! app :end)
+    (px/press-key! app :x)
+    (px/press-key! app :tab)
+    (px/settle-layout! app))
+
+  (s/then [_]
+    (is (= {:entries {:river {:title "Riverx"}
+                      :forest {:title "Forest"}}}
+           (px/active-state app)))))
+
+(deftest dictionary/removes-the-selected-entry
+  [app]
+  (s/when []
+    (px/click! app (px/find-view-containing app "ui/button" "Remove"))
+    (px/settle-layout! app))
+
+  (s/then [_]
+    (is (= {:entries {:forest {:title "Forest"}}} (px/active-state app)))))
+
+(deftest dictionary/keeps-a-new-entry-uncommitted-until-saved
+  [app]
+  (s/when []
+    (px/click! app (px/find-view-containing app "ui/button" "Add"))
+    (px/settle-layout! app)
+    (px/click! app (px/find-view app "ui/text-input-inner"))
+    (px/press-key! app :a)
+    (px/settle-layout! app))
+
+  (s/then [_]
+    (is (= {:entries {:river {:title "River"}
+                      :forest {:title "Forest"}}}
+           (px/active-state app)))
+    (is (= "a" (-> (px/find-view app "ui/text-input-inner") :ui-state :value))))
+
+  (s/when [_]
+    (px/click! app (px/find-view-containing app "ui/button" "Cancel"))
+    (px/settle-layout! app))
+
+  (s/then [_]
+    (is (= "River" (-> (px/find-view app "ui/text-input-inner") :ui-state :value)))))
+
+(deftest dictionary/saves-a-new-entry-with-an-unused-key
+  [app]
+  (s/when []
+    (px/click! app (px/find-view-containing app "ui/button" "Add"))
+    (px/settle-layout! app)
+    (px/click! app (px/find-view app "ui/combo-box"))
+    (px/settle-layout! app)
+    (px/click! app (px/find-view-containing app "ui/combo-box-item" "lake"))
+    (px/settle-layout! app)
+    (px/click! app (px/find-view app "ui/text-input-inner"))
+    (px/press-key! app :a)
+    (px/press-key! app :tab)
+    (px/click! app (px/find-view-containing app "ui/button" "Save"))
+    (px/settle-layout! app))
+
+  (s/then [_]
+    (is (= {:entries {:river {:title "River"}
+                      :forest {:title "Forest"}
+                      :lake {:title "a"}}}
+           (px/active-state app)))))
+
+(deftest dictionary/renames-an-entry-through-its-key-control
+  [app]
+  (s/when []
+    (px/click! app (px/find-view app "ui/combo-box"))
+    (px/settle-layout! app))
+
+  (s/then [_]
+    (is (= 2 (count (px/find-views app "ui/combo-box-item")))))
+
+  (s/when [_]
+    (px/click! app (px/find-view-containing app "ui/combo-box-item" "lake"))
+    (px/settle-layout! app))
+
+  (s/then [_]
+    (is (= {:entries {:lake {:title "River"}
+                      :forest {:title "Forest"}}}
+           (px/active-state app)))))

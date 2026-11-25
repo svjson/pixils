@@ -1,0 +1,23 @@
+(ns pixils.form.fixture.dictionary
+  (:require pixils
+            [pixils.form :as form]
+            [pixils.ui :as ui]))
+
+(defmode dictionary-probe
+  {:style {:width :fill
+           :height :fill}
+   :init (fn [_state _ctx]
+           {:entries {:river {:title "River"}
+                      :forest {:title "Forest"}}})
+   :children [(form/make {:schema {:type :object
+                                  :fields {:entries {:type :map
+                                                     :keys {:type :keyword
+                                                            :valid-values {:from [:types]}}
+                                                     :values {:type :object
+                                                              :fields {:title {:type :text}}}}}}
+                         :context {:types [:river :forest :lake]}
+                         :value (ui/bind-state)
+                         :mode :live})]
+   :on {:form/change (fn [_state event _ctx]
+                       (ui/stop-propagation! event)
+                       (-> event :payload :form-value))}})

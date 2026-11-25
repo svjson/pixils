@@ -1,0 +1,227 @@
+(ns pixils.form.controls.dictionary
+  (:require pixils
+            [pixils.form.field :as field]
+            [pixils.form.valid-values :as choices]
+            [pixils.ui :as ui]
+            [pixils.ui.button :as button]
+            [zoology.schema :as schema]
+            [zoology.validation :as validation]))
+
+(defun entry-schema
+  "Describes one entry with the dictionary's key and value schemas.
+
+   Allowed key choices exclude existing entries, except the selected key.
+
+   Args:
+     state: Dictionary control state, including schema, context and selection.
+
+   Returns:
+     A schema document for the entry being edited."
+  [state]
+  (let [keys (assoc (-> state :field-schema :keys) :required true)
+        keys (cond-> keys
+               (:valid-values keys)
+               (assoc :valid-values (filter (choices/options-for-value (:context state) keys (:form-value state))
+                                            (fn [option]
+                                              (or (= (:value option) (:selected-key state))
+                                                  (not (contains-key? (:value state) (:value option))))))))]
+    (schema/schema-document-with-root (:schema state)
+                                     {:type :object
+                                      :fields {:key keys
+                                               :value (-> state :field-schema :values)}})))
+
+(defun accept
+  "Applies a valid entry without overwriting another key.
+
+   Invalid or duplicate keys leave the dictionary and selection unchanged.
+
+   Args:
+     state: Dictionary control state with its current draft and selection.
+     entry: Proposed key and value.
+
+   Returns:
+     State containing the accepted dictionary, or the original state."
+  [state entry]
+  (cond-> state
+    (and (not (:disabled? state))
+         (some? (:key entry))
+         (or (= (:key entry) (:selected-key state))
+             (not (contains-key? (:value state) (:key entry))))
+         (:valid? (validation/validate-with-context (entry-schema state) entry (:context state))))
+    (assoc :value (if (or (:new? state) (= (:key entry) (:selected-key state)))
+                    (assoc (:value state) (:key entry) (:value entry))
+                    (reduce (keys (:value state)) {}
+                            (fn [result key]
+                              (if (= key (:selected-key state))
+                                (assoc result (:key entry) (:value entry))
+                                (assoc result key (get (:value state) key))))))
+           :selected-key (:key entry)
+           :draft entry
+           :new? false)))
+
+(defun sync!
+  "Synchronizes dictionary selection and its schema-generated entry form.
+
+   Rebuilds the entry form only when selection, key choices or context change.
+
+   Args:
+     state: Dictionary control state.
+     ctx: Component context holding the control view.
+
+   Returns:
+     State with current selection, entry draft and rendered form inputs."
+  [state ctx]
+  (let [keys (keys (:value state))
+        selected (unless (:new? state)
+                   (if (contains-key? (:value state) (:selected-key state))
+                     (:selected-key state)
+                     (head keys)))
+        state (assoc state
+                     :selected-key selected
+                     :selection-options (for [key keys] {:value key
+                                                         :label (str key)})
+                     :selected-indices (keep (for-indexed [i key keys] (when (= selected key) i)) identity))
+        state (cond-> state
+                (and (not (:new? state))
+                     (or (not= selected (-> state :render-input :selected-key))
+                         (not= (:value state) (:source state))))
+                (assoc :draft (when (contains-key? (:value state) selected)
+                                {:key selected
+                                 :value (get (:value state) selected)})))
+        entry (entry-schema state)
+        input {:keys keys
+               :selected-key selected
+               :new? (:new? state)
+               :schema entry
+               :context (:context state)}
+        valid? (and (some? (-> state :draft :key))
+                    (:valid? (validation/validate-with-context entry (:draft state) (:context state))))
+        key-schema (-> entry schema/resolved-root-schema :fields :key)]
+    (when (not= input (:render-input state))
+      (ui/replace-child! (:view ctx) "dictionary-entry"
+                         {:id "dictionary-entry"
+                          :class :pixils.form/dictionary-entry
+                          :state {:draft (ui/bind-state :draft)
+                                  :disabled? (ui/project-state :disabled?)}
+                          :children (when (or (:new? state) (contains-key? (:value state) selected))
+                                      [(-> (@> (:render-options state)
+                                               (form=> {:schema entry
+                                                        :context (:context state)
+                                                        :value (:draft state)
+                                                        :mode :live
+                                                        :text (merge (-> state :render-options :text)
+                                                                     {:key "Key"
+                                                                      :value "Value"})
+                                                        :controls (-> state :render-options :controls)
+                                                        :layout [:key :value]}))
+                                           (assoc-in [:state :value] (ui/bind-state :draft))
+                                           (assoc-in [:state :disabled?] (ui/project-state :disabled?)))])}))
+    (assoc state
+           :render-input input
+           :source (:value state)
+           :save-disabled? (or (:disabled? state) (not (:new? state)) (not valid?))
+           :cancel-disabled? (not (:new? state))
+           :remove-disabled? (or (:disabled? state) (:new? state) (not (contains-key? (:value state) selected)))
+           :add-disabled? (or (:disabled? state)
+                              (:new? state)
+                              (and (:valid-values key-schema)
+                                   (not (any? (:valid-values key-schema)
+                                              (fn [option] (not (contains-key? (:value state) (:value option)))))))))))
+
+(defun publish!
+  "Emits an ordinary form edit for an accepted dictionary change.
+
+   Args:
+     state: Previous dictionary control state.
+     next: Updated dictionary control state.
+     ctx: Component event context.
+
+   Returns:
+     Updated state with synchronized child controls."
+  [state next ctx]
+  (when (not= (:value state) (:value next))
+    (ui/emit! (:view ctx) :form/edit (assoc (field/change-payload state (:value next)) :commit? true)))
+  (sync! next ctx))
+
+(defcomponent pixils/form-dictionary-control
+  {:init sync!
+   :update sync!
+   :on {:form/select (fn [state event ctx]
+                       (ui/stop-propagation! event)
+                       (if (nil? (-> event :payload :index))
+                         state
+                         (sync! (assoc state
+                                       :new? false
+                                       :selected-key (nth (keys (:value state)) (-> event :payload :index)))
+                                ctx)))
+        :form/draft-change (fn [state event ctx]
+                             (ui/stop-propagation! event)
+                             (assoc state :draft (-> event :payload :form-value)))
+        :form/change (fn [state event ctx]
+                       (ui/stop-propagation! event)
+                       (if (:new? state)
+                         (assoc state :draft (-> event :payload :form-value))
+                         (publish! state (accept state (-> event :payload :form-value)) ctx)))
+        :dictionary/add (fn [state event ctx]
+                          (ui/stop-propagation! event)
+                          (if (:add-disabled? state)
+                            state
+                            (sync! (assoc state :new? true :selected-key nil :draft {}) ctx)))
+        :dictionary/save (fn [state event ctx]
+                           (ui/stop-propagation! event)
+                           (publish! state (accept state (:draft state)) ctx))
+        :dictionary/cancel (fn [state event ctx]
+                             (ui/stop-propagation! event)
+                             (sync! (assoc state :new? false) ctx))
+        :dictionary/remove (fn [state event ctx]
+                             (ui/stop-propagation! event)
+                             (if (:disabled? state)
+                               state
+                               (publish! state (update state :value (fn [items] (dissoc items (:selected-key state)))) ctx)))}})
+
+(defun for-field
+  "Builds a dictionary editor using schema-defined key and value controls.
+
+   Args:
+     field: Resolved form-field context containing schema, binding and options.
+
+   Returns:
+     A selection list and nested entry form with add, save, cancel and remove actions."
+  [{:keys [id schema value disabled? options]}]
+  {:mode 'pixils/form-dictionary-control
+   :class :pixils.form/dictionary
+   :state {:value value
+           :disabled? disabled?
+           :schema (:schema options)
+           :field-schema schema
+           :field-id id
+           :field-path (when id (field/event-path options id schema))
+           :local-field-path (when id (field/path id schema))
+           :form-value (ui/project-state :value)
+           :context (:context options)
+           :render-options options}
+   :children [{:class :pixils.form/dictionary-selection
+               :state (ui/project-state)
+               :children [(@> options (selection=> {:disabled? (ui/project-state :disabled?)
+                                                    :list-style {:height 180}}
+                                                   options))
+                          {:class :pixils.form/row
+                           :children (for [action [{:label "Add"
+                                                    :event :dictionary/add
+                                                    :disabled :add-disabled?}
+                                                   {:label "Remove"
+                                                    :event :dictionary/remove
+                                                    :disabled :remove-disabled?}
+                                                   {:label "Save"
+                                                    :event :dictionary/save
+                                                    :disabled :save-disabled?}
+                                                   {:label "Cancel"
+                                                    :event :dictionary/cancel
+                                                    :disabled :cancel-disabled?}]]
+                                       (button/make {:label (:label action)
+                                                     :disabled? (ui/project-state (:disabled action))
+                                                     :on-click (fn [state event ctx]
+                                                                 (ui/emit! (:view ctx) (:event action) {})
+                                                                 state)}))}]}
+              {:id "dictionary-entry"
+               :class :pixils.form/dictionary-entry}]})

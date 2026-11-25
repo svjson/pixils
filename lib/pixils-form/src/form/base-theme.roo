@@ -3,7 +3,17 @@
 
 (deftheme pixils-form/base
   {:styles
-   {:pixils.form/form
+   {:pixils.form/dictionary {:width :fill
+                            :height :shrink
+                            :layout {:direction :row
+                                     :gap 12}}
+    :pixils.form/dictionary-selection {:width 220
+                                      :height :shrink
+                                      :layout {:direction :column
+                                               :gap 6}}
+    :pixils.form/dictionary-entry {:width :fill
+                                  :height :shrink}
+    :pixils.form/form
     {:width :fill
      :height :shrink
      :layout {:direction :column

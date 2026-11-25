@@ -2,6 +2,7 @@
   (:require pixils
             [pixils.form.actions :as form-actions]
             [pixils.form.controls.array-editor :as array-editor-control]
+            [pixils.form.controls.dictionary :as dictionary]
             [pixils.form.controls.checkbox :as checkbox-control]
             [pixils.form.controls.color-picker :as color-picker-control]
             [pixils.form.controls.combo-box :as combo-box-control]
@@ -160,11 +161,11 @@
 (defun form-field-visible?
   "Returns whether a form field is visible for the current form value.
 
-  Args:
-  - `state`: Form-field state containing its schema, identity, and value.
+   Args:
+   - `state`: Form-field state containing its schema, identity, and value.
 
-  Returns:
-  True for a scalar-root field or a visible named schema field."
+   Returns:
+   True for a scalar-root field or a visible named schema field."
   [state]
   (or (nil? (:field-id state))
       (model-schema/field-visible? (:schema state)
@@ -268,6 +269,7 @@
    :object object-form-control/for-field
    :union object-form-control/for-field
    :array array-editor-control/for-field
+   :map dictionary/for-field
    :keyword keyword-input-control/for-field
    :integer number-input-control/for-field
    :number number-input-control/for-field
@@ -284,15 +286,15 @@
 (defun field-control
   "Builds the configured control for a resolved form value.
 
-  Args:
-  - `field-id`: Named field identifier, or nil for the form root.
-  - `field-schema`: Resolved schema for the presented value.
-  - `field-label`: Human-readable label supplied to the control.
-  - `value`: State projection containing the presented value.
-  - `opts`: Form rendering options and control overrides.
+   Args:
+   - `field-id`: Named field identifier, or nil for the form root.
+   - `field-schema`: Resolved schema for the presented value.
+   - `field-label`: Human-readable label supplied to the control.
+   - `value`: State projection containing the presented value.
+   - `opts`: Form rendering options and control overrides.
 
-  Returns:
-  A form control view declaration."
+   Returns:
+   A form control view declaration."
   [field-id field-schema field-label value opts]
   (let [controls (merge default-controls (:controls opts))
         control (get controls
@@ -368,12 +370,12 @@
 (defun root-field-view
   "Builds the form field that presents a scalar root value.
 
-  Args:
-  - `schema`: Prepared scalar-root schema document.
-  - `opts`: Form rendering options containing any root field layout.
+   Args:
+   - `schema`: Prepared scalar-root schema document.
+   - `opts`: Form rendering options containing any root field layout.
 
-  Returns:
-  A pathless form-field view whose control edits the complete form value."
+   Returns:
+   A pathless form-field view whose control edits the complete form value."
   [schema opts]
   (let [field-schema (model-schema/resolved-root-schema schema)
         field-layout (form-layout/normalize-layout-item

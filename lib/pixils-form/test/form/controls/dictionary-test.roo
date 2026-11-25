@@ -1,0 +1,62 @@
+(ns pixils.form.controls.dictionary-test
+  (:require proof.core
+            proof.fixture
+            [proof.scenario :as s]
+            [pixils.form.controls.dictionary :as d]
+            [zoology.schema :as schema]))
+
+(deffixture dictionary {}
+  {:value {:river 85 :forest 2}
+   :selected-key :river
+   :schema {}
+   :context {:types [:river :forest :lake]}
+   :field-schema {:type :map
+                  :keys {:type :keyword
+                         :valid-values {:from [:types]}}
+                  :values {:type :number}}})
+
+
+
+;; pixils.form.controls.dictionary/accept
+
+(deftest accept/renames-an-entry-without-changing-its-value
+  [dictionary]
+  (s/when []
+    (d/accept dictionary {:key :lake
+                          :value 85}))
+
+  (s/then [state]
+    (is (= {:lake 85 :forest 2} (:value state)))))
+
+(deftest accept/rejects-an-existing-key
+  [dictionary]
+  (is (= dictionary (d/accept dictionary {:key :forest
+                                          :value 85}))))
+
+(deftest accept/rejects-keys-outside-context-choices
+  [dictionary]
+  (is (= dictionary (d/accept dictionary {:key :mountain
+                                          :value 85}))))
+
+(deftest accept/updates-the-selected-entry
+  [dictionary]
+  (is (= {:river 89 :forest 2} (:value (d/accept dictionary {:key :river
+                                                             :value 89})))))
+
+(deftest accept/adds-a-new-entry
+  [dictionary]
+  (is (= {:river 85 :forest 2 :lake 4}
+         (:value (d/accept (assoc dictionary :new? true :selected-key nil) {:key :lake
+                                                                            :value 4})))))
+
+
+
+;; pixils.form.controls.dictionary/entry-schema
+
+(deftest entry-schema/offers-unused-keys-and-the-current-key
+  [dictionary]
+  (is (= [{:value :river
+           :label "river"}
+          {:value :lake
+           :label "lake"}]
+         (-> (d/entry-schema dictionary) schema/resolved-root-schema :fields :key :valid-values))))
