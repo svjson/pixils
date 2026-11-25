@@ -300,6 +300,22 @@
                                      "(pixils.image/height :tilemap-rendering/transition-size)")}))]
     (is (= [{:w 6 :h 3} {:w 6 :h 3} {:w 6 :h 3}] dimensions))))
 
+(deftest tile!/preserves-transition-canvas-aspect-ratio
+  (is (= [{:r 17 :g 172 :b 105 :a 255}
+          {:r 239 :g 71 :b 111 :a 255}
+          {:r 17 :g 172 :b 105 :a 255}]
+         (rendered-tile-colors
+          {:tile {:type :transition-mask
+                  :image :tilemap-rendering/transition-aspect
+                  :size {:w 4 :h 4}
+                  :mask-source {:size {:w 6 :h 3}}
+                  :base {:tile-definition {:type :color
+                                           :color {:r 17 :g 172 :b 105 :a 255}}}
+                  :overlay {:tile-definition {:type :color
+                                              :color {:r 239 :g 71 :b 111 :a 255}}}}}
+          {:rect {:x 0 :y 0 :w 8 :h 8}}
+          [{:x 4 :y 0} {:x 4 :y 3} {:x 4 :y 7}]))))
+
 (deftest tile!/marks-invalid-definitions
   (is (= [{:r 255 :g 0 :b 255 :a 255}]
          (rendered-tile-colors {:tile {:type :unknown}}
