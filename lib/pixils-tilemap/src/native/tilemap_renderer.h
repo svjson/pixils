@@ -30,19 +30,6 @@ namespace Pixils::Tilemap
                             const Roo::sptr_val& opts);
 
   /**
-   * @brief Resolve a tile reference in one tileset.
-   *
-   * Numeric indices clamp to the tileset. An absent or unknown reference
-   * resolves to nil.
-   *
-   * @param tileset Tileset map with an ordered `:tiles` sequence.
-   * @param tile_ref Tile ID or numeric index in the tileset.
-   * @return Resolved tile definition, or nil when no tile matches.
-   */
-  Roo::sptr_val resolve_tile(const Roo::sptr_val& tileset,
-                             const Roo::sptr_val& tile_ref);
-
-  /**
    * @brief Render the effective tilemap layer sequence with native tile traversal.
    *
    * Supports prepared tile-definition stacks, tile-reference stacks, and

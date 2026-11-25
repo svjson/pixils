@@ -1,6 +1,7 @@
 #include "render_namespace.h"
 
 #include "../tilemap_renderer.h"
+#include "../tilemap_tile_lookup.h"
 #include "../tilemap_viewport.h"
 #include <pixils/binding/pixils_namespace.h>
 #include <pixils/binding/point_namespace.h>

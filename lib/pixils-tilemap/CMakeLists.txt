@@ -8,6 +8,7 @@ add_library(pixils_tilemap_roo_native SHARED
   src/native/tilemap_materializer.cpp
   src/native/tilemap_ops.cpp
   src/native/tilemap_renderer.cpp
+  src/native/tilemap_tile_lookup.cpp
   src/native/tilemap_viewport.cpp
 )
 
