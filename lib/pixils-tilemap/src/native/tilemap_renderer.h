@@ -11,25 +11,6 @@ namespace Pixils::Tilemap
   struct Viewport;
 
   /**
-   * @brief Draw a resolved tile at the requested placement.
-   *
-   * `:pos` places a tile at its intrinsic size; `:rect` supplies a tile-cell
-   * area. `:zoom` defaults to 1. Both placements use the native tile-type
-   * renderer, including image backgrounds and invalid-tile markers. A nil
-   * tile draws nothing.
-   *
-   * @param roo_context Active Roo context for image draw options.
-   * @param context Active renderer and asset registry.
-   * @param tile Resolved tile definition, or nil.
-   * @param opts Normalized options with a host point or rect placement.
-   * @return Nil after drawing or skipping the tile.
-   */
-  Roo::sptr_val render_tile(Roo::Context& roo_context,
-                            Pixils::RenderContext& context,
-                            const Roo::sptr_val& tile,
-                            const Roo::sptr_val& opts);
-
-  /**
    * @brief Render the effective tilemap layer sequence with native tile traversal.
    *
    * Supports prepared tile-definition stacks, tile-reference stacks, and
