@@ -1,5 +1,6 @@
 (ns pixils.ui.desktop-icon
   (:require pixils
+            [pixils.image :as img]
             [pixils.ui :as ui]
             [pixils.ui.icon :as icon]))
 
@@ -17,8 +18,7 @@
       ""))
 
 (defun desktop-icon-image [state]
-  (or (:image (icon/icon-item state))
-      (:image state)))
+  (get (icon/icon-item state) :image (:image state)))
 
 (defun desktop-icon-selected? [state]
   (or (:selected? state)
@@ -45,9 +45,24 @@
       (ui/style! view {:hidden hidden?}))
     next-state))
 
-(defun desktop-icon-background-matches? [view image]
+(defun desktop-icon-background-matches?
+  "Checks whether the icon already displays the requested image specification.
+
+   Args:
+   - `view`: Desktop-icon image view.
+   - `image`: Image map containing `:image`, optional `:source`, `:offset`, and
+     `:opacity`.
+
+   Returns:
+   True when the current background matches, including its contain-fit layout."
+  [view image]
   (let [background (-> view :style :background)]
-    (and (= (:image background) image)
+    (and (= (:image background) (:image image))
+         (= (:opacity background) (:opacity image))
+         (= (select-keys (:source background) [:x :y :w :h])
+            (select-keys (:source image) [:x :y :w :h]))
+         (= (select-keys (:offset background) [:x :y])
+            (select-keys (:offset image) [:x :y]))
          (= (:fit background) :contain)
          (= (:align background) {:x :center :y :center}))))
 
@@ -59,8 +74,20 @@
                         :align :center}}
    :update (fn [state ctx]
              (let [view (:view ctx)
-                   image (:image state)
-                   image? (keyword? image)
+                   image (if (keyword? (:image state))
+                           {:image (:image state)}
+                           (assoc (select-keys (:image state) [:image :opacity :offset])
+                                  :source (or (-> state :image :source)
+                                              (-> state :image :src-rect)
+                                              (-> state :image :src))))
+                   image? (keyword? (:image image))
+                   image (when image?
+                           (assoc image
+                                  :source (or (:source image)
+                                              (when-let [size (img/size (:image image))]
+                                                (merge {:x 0 :y 0} size)))
+                                  :opacity (or (:opacity image) 1.0)
+                                  :offset (or (:offset image) {:x 0 :y 0})))
                    hidden? (not image?)
                    opacity (if (:dragging? state) 0.4 1.0)]
                (unless (and (icon/hidden-style-matches? view hidden?)
@@ -68,9 +95,8 @@
                                 (desktop-icon-background-matches? view image)))
                  (if image?
                    (ui/style! view
-                              {:background {:image image
-                                            :fit :contain
-                                            :align :center}
+                              {:background (merge image {:fit :contain
+                                                         :align :center})
                                :hidden false})
                    (ui/style! view
                               {:background nil
@@ -102,21 +128,19 @@
           (fn [out key]
             (assoc out key (ui/bind-state key)))))
 
-(defun desktop-icon-image-child [opts]
-  (let [icon (or (:icon opts) {})]
-    {:mode (or (:mode icon) 'ui/desktop-icon-image)
-     :style (or (:style icon) {})
-     :state (merge (bound-state-keys (or (:state-keys icon)
-                                         [:image :dragging?]))
-                   (or (:state icon) {}))}))
+(defun desktop-icon-image-child [{:keys [icon]}]
+  {:mode (or (:mode icon) 'ui/desktop-icon-image)
+   :style (or (:style icon) {})
+   :state (merge (bound-state-keys (or (:state-keys icon)
+                                     [:image :dragging?]))
+                 (:state icon))})
 
-(defun desktop-icon-label-child [opts]
-  (let [label (or (:label opts) {})]
-    {:mode (or (:mode label) 'ui/desktop-icon-label)
-     :style (or (:style label) {})
-     :state (merge (bound-state-keys (or (:state-keys label)
-                                         [:label]))
-                   (or (:state label) {}))}))
+(defun desktop-icon-label-child [{:keys [label]}]
+  {:mode (or (:mode label) 'ui/desktop-icon-label)
+   :style (or (:style label) {})
+   :state (merge (bound-state-keys (or (:state-keys label)
+                                     [:label]))
+                 (:state label))})
 
 (defun desktop-icon-children [opts]
   [(desktop-icon-image-child opts)
@@ -162,7 +186,19 @@
 
 ;; Make functions
 
-(defun make-desktop-icon [{:keys [class style init update on on-click on-double-click on-drop] :as opts}]
+(defun make-desktop-icon
+  "Constructs a selectable desktop icon with an optional label.
+
+   Args:
+   - `opts`: Component options and bindings. `:image`, or the item's `:image`,
+     accepts a resource keyword or an image map with `:image`, `:source`,
+     `:offset`, and `:opacity`. Source aliases `:src-rect` and `:src` are also
+     accepted, as for buttons. Images retain the icon's centered contain-fit
+     layout. Nil hides the image.
+
+   Returns:
+   A Pixils component specification."
+  [{:keys [class style init update on on-click on-double-click on-drop] :as opts}]
   (cond-> {:component 'ui/desktop-icon
            :style (or style {})
            :state (desktop-icon-state opts)
@@ -175,7 +211,19 @@
     on-double-click (assoc :on-double-click on-double-click)
     on-drop (assoc :on-drop on-drop)))
 
-(defun make-desktop-icon-preview [{:keys [class style init update on on-click on-double-click on-drop] :as opts}]
+(defun make-desktop-icon-preview
+  "Constructs a desktop-icon drag preview.
+
+   Args:
+   - `opts`: Component options and bindings. `:image`, or the item's `:image`,
+     accepts a resource keyword or an image map with `:image`, `:source`,
+     `:offset`, and `:opacity`. Source aliases `:src-rect` and `:src` are also
+     accepted, as for buttons. Images retain the icon's centered contain-fit
+     layout. Nil hides the image.
+
+   Returns:
+   A Pixils component specification."
+  [{:keys [class style init update on on-click on-double-click on-drop] :as opts}]
   (cond-> {:component 'ui/desktop-icon-preview
            :style (or style {})
            :state (desktop-icon-state opts)

@@ -1,0 +1,119 @@
+(ns pixils.ui.desktop-icon-test
+  (:require proof.core
+            [proof.scenario :as s]
+            [pixils.test :as px]))
+
+(deftest make-desktop-icon/renders-source-rectangles-and-updates-both-icon-variants
+  (s/given
+    (let [app (px/make-app {:package-root "../.."
+                           :buffer-width 40
+                           :buffer-height 16})]
+      (px/eval! app
+                "(ns pixils.test.desktop-icons
+                   (:require pixils
+                             [pixils.ui :as ui]
+                             [pixils.ui.desktop-icon :as di]
+                             [pixils.render :as r]
+                             [pixils.resource :as res]))
+                 (defmode test/desktop-icons
+                   {:init (fn [_state _ctx]
+                            (res/create-bundle! :test.icons)
+                            (res/create-image! :test.icons/sheet {:size {:w 4 :h 2}}
+                                               (fn []
+                                                 (r/rect! {:x 0 :y 0 :w 2 :h 2}
+                                                           {:color {:r 255 :g 0 :b 0}
+                                                            :fill true})
+                                                 (r/rect! {:x 2 :y 0 :w 2 :h 2}
+                                                           {:color {:r 0 :g 255 :b 0}
+                                                            :fill true})))
+                            {:item {:image {:image :test.icons/sheet
+                                            :source {:x 2 :y 0 :w 2 :h 2}}}})
+                    :children [(di/make-desktop-icon {:item (ui/project-state :item)
+                                                      :style {:position :absolute
+                                                              :left 0
+                                                              :top 0
+                                                              :padding 0
+                                                              :width 16
+                                                              :height 16}
+                                                      :icon {:style {:width 16
+                                                                     :height 16}}
+                                                      :label {:style {:hidden true}}})
+                               (di/make-desktop-icon-preview {:item (ui/project-state :item)
+                                                              :style {:position :absolute
+                                                                      :left 20
+                                                                      :top 0
+                                                                      :padding 0
+                                                                      :width 16
+                                                                      :height 16}
+                                                              :icon {:style {:width 16
+                                                                             :height 16}}
+                                                              :label {:style {:hidden true}}})]})")
+      app))
+
+  (s/when [app]
+    (px/push-mode! app 'test/desktop-icons)
+    (px/settle-layout! app)
+    (px/frame! app)
+    app)
+
+  (s/then [app]
+    (is (= [{:r 0 :g 255 :b 0 :a 255}
+            {:r 0 :g 255 :b 0 :a 255}]
+           [(px/rendered-pixel app 4 8)
+            (px/rendered-pixel app 24 8)])))
+
+  (s/when [app]
+    (px/set-active-state! app {:item {:image {:image :test.icons/sheet
+                                            :src-rect {:x 0 :y 0 :w 2 :h 2}}}})
+    (px/frame! app)
+    app)
+
+  (s/then [app]
+    (is (= [{:r 255 :g 0 :b 0 :a 255}
+            {:r 255 :g 0 :b 0 :a 255}]
+           [(px/rendered-pixel app 4 8)
+            (px/rendered-pixel app 24 8)])))
+
+  (s/when [app]
+    (px/set-active-state! app {:item {:image {:image :test.icons/sheet
+                                            :src {:x 2 :y 0 :w 2 :h 2}
+                                            :offset {:x 8 :y 0}
+                                            :opacity 0.5}}})
+    (px/frame! app)
+    app)
+
+  (s/then [app]
+    (is (= [{:r 0 :g 0 :b 0 :a 255}
+            {:r 0 :g 128 :b 0 :a 255}
+            {:r 0 :g 0 :b 0 :a 255}
+            {:r 0 :g 128 :b 0 :a 255}]
+           [(px/rendered-pixel app 4 8)
+            (px/rendered-pixel app 12 8)
+            (px/rendered-pixel app 24 8)
+            (px/rendered-pixel app 32 8)])))
+
+  (s/when [app]
+    (px/set-active-state! app {:item {:image :test.icons/sheet}})
+    (px/frame! app)
+    app)
+
+  (s/then [app]
+    (is (= [{:r 255 :g 0 :b 0 :a 255}
+            {:r 0 :g 255 :b 0 :a 255}
+            {:r 255 :g 0 :b 0 :a 255}
+            {:r 0 :g 255 :b 0 :a 255}]
+           [(px/rendered-pixel app 4 8)
+            (px/rendered-pixel app 12 8)
+            (px/rendered-pixel app 24 8)
+            (px/rendered-pixel app 32 8)])))
+
+  (s/when [app]
+    (px/set-active-state! app {:item {:image nil}})
+    (px/frame! app)
+    app)
+
+  (s/then [app]
+    (is (= [{:r 0 :g 0 :b 0 :a 255}
+            {:r 0 :g 0 :b 0 :a 255}]
+           [(px/rendered-pixel app 4 8)
+            (px/rendered-pixel app 24 8)]))))
