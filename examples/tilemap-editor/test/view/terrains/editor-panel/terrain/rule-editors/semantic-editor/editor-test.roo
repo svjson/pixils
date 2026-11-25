@@ -90,17 +90,17 @@
 
 ;; tilemap-editor.view.terrains.editor-panel.terrain.rule-editors.semantic-editor.editor/terrain-standard-transition-preview-draw-tile
 
-(deftest terrain-standard-transition-preview-draw-tile/uses-mask-source-size
+(deftest terrain-standard-transition-preview-draw-tile/keeps-tile-size-and-names-preview-image
   (let [tile {:type :transition-mask
               :id :grass-water
               :image :pixils-transition-cache/grass-water
               :size {:w 16 :h 16}
-              :mask-source {:size {:w 64 :h 48}}}
-        preview (semantic/terrain-standard-transition-preview-draw-tile tile)]
-    (is (= {:w 64 :h 48}
-           (:size preview)))
-    (is (= :pixils-transition-cache/preview-grass-water-64x48
-           (:image preview)))))
+              :mask-source {:size {:w 64 :h 48}}}]
+    (is (= {:size {:w 16 :h 16}
+            :mask-source {:size {:w 64 :h 48}}
+            :image :pixils-transition-cache/preview-grass-water-64x48}
+           (select-keys (semantic/terrain-standard-transition-preview-draw-tile tile)
+                        [:size :mask-source :image])))))
 
 
 ;; tilemap-editor.view.terrains.editor-panel.terrain.rule-editors.semantic-editor.editor/terrain-standard-setup-editor

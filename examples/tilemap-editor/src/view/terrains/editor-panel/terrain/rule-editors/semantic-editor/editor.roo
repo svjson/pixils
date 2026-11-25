@@ -9,7 +9,6 @@
             [pixils.tilemap.projection :as projection]
             [pixils.tilemap.project.model :as data]
             [pixils.tilemap.render :as t]
-            [pixils.tilemap.renderer :as tilemap-renderer]
             [tilemap-editor.view.tilemap.renderer :as tr]
             [tilemap-editor.view.terrains.editor-panel.terrain.rule-editors.manual-editor.editor
              :as manual]
@@ -159,10 +158,6 @@
             :y (+ (:y rect) 13)}
            {:color {:r 0x5d :g 0xc9 :b 0x9a}}))
 
-(defun terrain-standard-transition-preview-size [tile]
-  (or (-> tile :mask-source :size)
-      (:size tile)))
-
 (defun terrain-standard-transition-preview-image-id [tile size]
   (keyword (str "pixils-transition-cache/preview-"
                 (model/keyword-label (or (:id tile)
@@ -173,30 +168,15 @@
                 (:h size))))
 
 (defun terrain-standard-transition-preview-draw-tile [tile]
-  (let [size (terrain-standard-transition-preview-size tile)]
+  (let [size (or (-> tile :mask-source :size)
+                 (:size tile))]
     (cond-> tile
       (and (= (:type tile) :transition-mask) size)
-      (assoc :size size
-             :image (terrain-standard-transition-preview-image-id tile size)))))
-
-(defun draw-terrain-standard-transition-preview-tile! [tile rect]
-  (let [preview-tile (terrain-standard-transition-preview-draw-tile tile)
-        size (:size preview-tile)
-        base (-> preview-tile :base :tile-definition)
-        image (when (and (= (:type preview-tile) :transition-mask) size)
-                (tilemap-renderer/ensure-transition-overlay-image!
-                 preview-tile
-                 size))]
-    (when base
-      (t/tile! base {:rect rect}))
-    (if (and image
-             (tilemap-renderer/transition-image-exists? image))
-      (r/image! image {:target rect})
-      (t/tile! preview-tile {:rect rect}))))
+      (assoc :image (terrain-standard-transition-preview-image-id tile size)))))
 
 (defun draw-terrain-standard-transition-preview! [state mask-ref rect]
   (if-let [tile (terrain-standard-transition-preview-tile state mask-ref)]
-    (draw-terrain-standard-transition-preview-tile! tile rect)
+    (t/tile! (terrain-standard-transition-preview-draw-tile tile) {:rect rect})
     (draw-terrain-standard-mask-fallback! rect)))
 
 (defun draw-terrain-standard-role-slot! [state ctx]
