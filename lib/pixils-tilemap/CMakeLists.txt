@@ -5,6 +5,7 @@ add_library(pixils_tilemap_roo_native SHARED
   src/native/binding/render_namespace.cpp
   src/native/binding/projection_namespace.cpp
   src/native/binding/query_namespace.cpp
+  src/native/fractional_renderer.cpp
   src/native/grid_renderer.cpp
   src/native/tilemap_materializer.cpp
   src/native/tilemap_ops.cpp
