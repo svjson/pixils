@@ -1,7 +1,6 @@
 (ns boulder-rush.game-mode
   (:require pixils
-            pixils.tilemap.render
-            [pixils.tilemap.renderer :as tilemap-renderer]
+            [pixils.tilemap.render :as render]
             [boulder-rush.cycle :as cycle]
             [boulder-rush.level.current :as level]
             [boulder-rush.status-hud :as hud]
@@ -23,15 +22,14 @@
                                :phase/level-complete complete-phase/update)] (apply update-fn [state ctx]) state))
 
    :render (fn [state ctx]
-             (tilemap-renderer/render-map! (:level-map state)
-                                           (:tileset state)
-                                           {:offset (:offset state)
-                                            :target-rect
-                                            {:x 0
+             (render/tilemap! (:level-map state)
+                              {:tilesets [(:tileset state)]
+                               :offset (:offset state)
+                               :target-rect {:x 0
                                              :y 16
                                              :w (-> ctx :buffer-size :w)
                                              :h (- (-> ctx :buffer-size :h) 16)}
-                                            :tile-substitutions (:tile-substitutions state)})
+                               :tile-substitutions (:tile-substitutions state)})
              (hud/render! {:gems (assoc (:gems state) :value (level/gem-value state))
                            :tileset (:tileset state)
                            :score (-> state :player :score)
