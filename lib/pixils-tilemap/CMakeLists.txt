@@ -1,29 +1,29 @@
 find_package(roo-package REQUIRED)
 
 add_library(pixils_tilemap_roo_native SHARED
-  src/native/native_package.cpp
-  src/native/binding/render_namespace.cpp
-  src/native/binding/projection_namespace.cpp
-  src/native/binding/query_namespace.cpp
-  src/native/render/tilemap.cpp
-  src/native/render/tile.cpp
-  src/native/render/tile_lookup.cpp
-  src/native/render/viewport.cpp
-  src/native/render/viewport_compositor.cpp
-  src/native/render/grid.cpp
-  src/native/projection/tilemap.cpp
-  src/native/projection/layer.cpp
-  src/native/projection/transition.cpp
-  src/native/projection/terrain_rule.cpp
-  src/native/projection/terrain_set.cpp
-  src/native/projection/substitution.cpp
-  src/native/projection/live_base.cpp
-  src/native/query/layer_cells.cpp
+  native/src/native_package.cpp
+  native/src/binding/render_namespace.cpp
+  native/src/binding/projection_namespace.cpp
+  native/src/binding/query_namespace.cpp
+  native/src/render/tilemap.cpp
+  native/src/render/tile.cpp
+  native/src/render/tile_lookup.cpp
+  native/src/render/viewport.cpp
+  native/src/render/viewport_compositor.cpp
+  native/src/render/grid.cpp
+  native/src/projection/tilemap.cpp
+  native/src/projection/layer.cpp
+  native/src/projection/transition.cpp
+  native/src/projection/terrain_rule.cpp
+  native/src/projection/terrain_set.cpp
+  native/src/projection/substitution.cpp
+  native/src/projection/live_base.cpp
+  native/src/query/layer_cells.cpp
 )
 
 target_include_directories(pixils_tilemap_roo_native
   PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/native
+    ${CMAKE_CURRENT_SOURCE_DIR}/native/src
 )
 
 set_target_properties(pixils_tilemap_roo_native PROPERTIES
