@@ -8,7 +8,8 @@ add_library(pixils_tilemap_roo_native SHARED
   src/native/viewport_compositor.cpp
   src/native/grid_renderer.cpp
   src/native/tilemap_materializer.cpp
-  src/native/tilemap_ops.cpp
+  src/native/tilemap_query.cpp
+  src/native/tilemap_live_base.cpp
   src/native/tilemap_renderer.cpp
   src/native/tile_renderer.cpp
   src/native/tilemap_tile_lookup.cpp

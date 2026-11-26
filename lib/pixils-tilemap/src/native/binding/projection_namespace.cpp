@@ -1,7 +1,7 @@
 #include "projection_namespace.h"
 
+#include "../tilemap_live_base.h"
 #include "../tilemap_materializer.h"
-#include "../tilemap_ops.h"
 
 #include <roo/runtime/value.h>
 
@@ -25,15 +25,14 @@ namespace Pixils::Tilemap::Script
       TransitionMaskDiagnostics,
       MULTI_SIG(
         (FN_ARGS((&Roo::Type::MAP)),
-         EXEC_DISPATCH(&TransitionMaskDiagnostics::exec_native_transition_mask_diagnostics)),
+         EXEC_DISPATCH(&TransitionMaskDiagnostics::exec_transition_mask_diagnostics)),
         (FN_ARGS((&Roo::Type::MAP), (&Roo::Type::MAP)),
-         EXEC_DISPATCH(
-           &TransitionMaskDiagnostics::exec_native_transition_mask_diagnostics))));
+         EXEC_DISPATCH(&TransitionMaskDiagnostics::exec_transition_mask_diagnostics))));
 
-    FUNC_IMPL(TransitionTileDefinition,
-              SIG((FN_ARGS((&Roo::Type::MAP)),
-                   EXEC_DISPATCH(
-                     &TransitionTileDefinition::exec_native_transition_tile_definition))));
+    FUNC_IMPL(
+      TransitionTileDefinition,
+      SIG((FN_ARGS((&Roo::Type::MAP)),
+           EXEC_DISPATCH(&TransitionTileDefinition::exec_transition_tile_definition))));
 
     FUNC_IMPL(LiveBaseTilemap,
               SIG((FN_ARGS((&Roo::Type::MAP), (&Roo::Type::MAP)),
@@ -42,23 +41,25 @@ namespace Pixils::Tilemap::Script
     EXEC_BODY(PrepareTilemap, exec_prepare_tilemap)
     {
       return Pixils::Tilemap::prepare_tilemap(
-        args[0], args.size() > 1 ? args[1] : Roo::Constant::NIL);
+        args[0],
+        args.size() > 1 ? args[1] : Roo::Constant::NIL);
     }
 
     EXEC_BODY(PrepareRegion, exec_prepare_region)
     {
-      return Pixils::Tilemap::prepare_region(
-        args[0], args[1], args.size() > 2 ? args[2] : Roo::Constant::NIL);
+      return Pixils::Tilemap::prepare_region(args[0],
+                                             args[1],
+                                             args.size() > 2 ? args[2] : Roo::Constant::NIL);
     }
 
-    EXEC_BODY(TransitionMaskDiagnostics, exec_native_transition_mask_diagnostics)
+    EXEC_BODY(TransitionMaskDiagnostics, exec_transition_mask_diagnostics)
     {
       return Pixils::Tilemap::transition_mask_diagnostics(
         args[0],
         args.size() > 1 ? args[1] : Roo::Constant::NIL);
     }
 
-    EXEC_BODY(TransitionTileDefinition, exec_native_transition_tile_definition)
+    EXEC_BODY(TransitionTileDefinition, exec_transition_tile_definition)
     {
       return Pixils::Tilemap::transition_tile_definition(args[0]);
     }

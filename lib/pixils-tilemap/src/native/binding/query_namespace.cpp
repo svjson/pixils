@@ -1,6 +1,6 @@
 #include "query_namespace.h"
 
-#include "../tilemap_ops.h"
+#include "../tilemap_query.h"
 
 namespace Pixils::Tilemap::Script
 {

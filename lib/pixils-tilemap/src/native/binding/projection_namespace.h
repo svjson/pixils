@@ -69,7 +69,7 @@ namespace Pixils::Tilemap::Script
      *
      * @return A diagnostic map, or `nil` for an invalid tilemap.
      */
-    FUNC(TransitionMaskDiagnostics, native_transition_mask_diagnostics);
+    FUNC(TransitionMaskDiagnostics, transition_mask_diagnostics);
     /*!
      * @brief Derive the tile definition for one transition declaration.
      *
@@ -79,7 +79,7 @@ namespace Pixils::Tilemap::Script
      *
      * @return The generated tile definition, or `nil` when it cannot resolve.
      */
-    FUNC(TransitionTileDefinition, native_transition_tile_definition);
+    FUNC(TransitionTileDefinition, transition_tile_definition);
     /*!
      * @brief Derive the base map exposed beneath live overlay cells.
      *
