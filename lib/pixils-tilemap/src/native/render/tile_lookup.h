@@ -1,5 +1,5 @@
-#ifndef PIXILS_TILEMAP__TILE_LOOKUP_H
-#define PIXILS_TILEMAP__TILE_LOOKUP_H
+#ifndef PIXILS_TILEMAP__RENDER__TILE_LOOKUP_H
+#define PIXILS_TILEMAP__RENDER__TILE_LOOKUP_H
 
 #include <roo/runtime/value.h>
 #include <string>
@@ -98,4 +98,4 @@ namespace Pixils::Tilemap
   Roo::sptr_val resolve_tile(const Roo::sptr_val& tileset, const Roo::sptr_val& tile_ref);
 } // namespace Pixils::Tilemap
 
-#endif /* PIXILS_TILEMAP__TILE_LOOKUP_H */
+#endif /* PIXILS_TILEMAP__RENDER__TILE_LOOKUP_H */

@@ -1,7 +1,7 @@
-#ifndef PIXILS_TILEMAP__VIEWPORT_COMPOSITOR_H
-#define PIXILS_TILEMAP__VIEWPORT_COMPOSITOR_H
+#ifndef PIXILS_TILEMAP__RENDER__VIEWPORT_COMPOSITOR_H
+#define PIXILS_TILEMAP__RENDER__VIEWPORT_COMPOSITOR_H
 
-#include "tilemap_viewport.h"
+#include "viewport.h"
 #include <pixils/context.h>
 
 #include <functional>
@@ -34,4 +34,4 @@ namespace Pixils::Tilemap
                                   const std::function<void(const Viewport&)>& draw_source);
 } // namespace Pixils::Tilemap
 
-#endif /* PIXILS_TILEMAP__VIEWPORT_COMPOSITOR_H */
+#endif /* PIXILS_TILEMAP__RENDER__VIEWPORT_COMPOSITOR_H */

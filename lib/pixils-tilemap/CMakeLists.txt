@@ -5,16 +5,21 @@ add_library(pixils_tilemap_roo_native SHARED
   src/native/binding/render_namespace.cpp
   src/native/binding/projection_namespace.cpp
   src/native/binding/query_namespace.cpp
-  src/native/viewport_compositor.cpp
-  src/native/grid_renderer.cpp
-  src/native/tilemap_materializer.cpp
-  src/native/tilemap_substitution.cpp
-  src/native/tilemap_query.cpp
-  src/native/tilemap_live_base.cpp
-  src/native/tilemap_renderer.cpp
-  src/native/tile_renderer.cpp
-  src/native/tilemap_tile_lookup.cpp
-  src/native/tilemap_viewport.cpp
+  src/native/render/tilemap.cpp
+  src/native/render/tile.cpp
+  src/native/render/tile_lookup.cpp
+  src/native/render/viewport.cpp
+  src/native/render/viewport_compositor.cpp
+  src/native/render/grid.cpp
+  src/native/projection/tilemap.cpp
+  src/native/projection/substitution.cpp
+  src/native/projection/live_base.cpp
+  src/native/query/layer_cells.cpp
+)
+
+target_include_directories(pixils_tilemap_roo_native
+  PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/native
 )
 
 set_target_properties(pixils_tilemap_roo_native PROPERTIES

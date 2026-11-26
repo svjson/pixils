@@ -1,5 +1,5 @@
-#ifndef PIXILS_TILEMAP__SUBSTITUTION_H
-#define PIXILS_TILEMAP__SUBSTITUTION_H
+#ifndef PIXILS_TILEMAP__PROJECTION__SUBSTITUTION_H
+#define PIXILS_TILEMAP__PROJECTION__SUBSTITUTION_H
 
 #include <roo/runtime/value.h>
 #include <vector>
@@ -27,4 +27,4 @@ namespace Pixils::Tilemap
                             int origin_y);
 } // namespace Pixils::Tilemap
 
-#endif /* PIXILS_TILEMAP__SUBSTITUTION_H */
+#endif /* PIXILS_TILEMAP__PROJECTION__SUBSTITUTION_H */

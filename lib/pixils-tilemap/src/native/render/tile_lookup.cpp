@@ -1,4 +1,4 @@
-#include "tilemap_tile_lookup.h"
+#include "tile_lookup.h"
 
 #include <algorithm>
 #include <roo/runtime/dict.h>

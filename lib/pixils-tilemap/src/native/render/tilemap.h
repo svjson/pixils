@@ -1,5 +1,5 @@
-#ifndef PIXILS_TILEMAP__RENDERER_H
-#define PIXILS_TILEMAP__RENDERER_H
+#ifndef PIXILS_TILEMAP__RENDER__TILEMAP_H
+#define PIXILS_TILEMAP__RENDER__TILEMAP_H
 
 #include <pixils/context.h>
 
@@ -55,4 +55,4 @@ namespace Pixils::Tilemap
                      ScalingMode scaling);
 } // namespace Pixils::Tilemap
 
-#endif /* PIXILS_TILEMAP__RENDERER_H */
+#endif /* PIXILS_TILEMAP__RENDER__TILEMAP_H */

@@ -1,5 +1,5 @@
-#ifndef PIXILS_TILEMAP__VIEWPORT_H
-#define PIXILS_TILEMAP__VIEWPORT_H
+#ifndef PIXILS_TILEMAP__RENDER__VIEWPORT_H
+#define PIXILS_TILEMAP__RENDER__VIEWPORT_H
 
 #include <pixils/geom.h>
 
@@ -177,4 +177,4 @@ namespace Pixils::Tilemap
   void pad_render_ranges(Viewport* viewport, const DrawRangePadding& padding);
 } // namespace Pixils::Tilemap
 
-#endif /* PIXILS_TILEMAP__VIEWPORT_H */
+#endif /* PIXILS_TILEMAP__RENDER__VIEWPORT_H */

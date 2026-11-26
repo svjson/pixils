@@ -1,9 +1,9 @@
-#include "tilemap_renderer.h"
+#include "tilemap.h"
 
-#include "grid_renderer.h"
-#include "tile_renderer.h"
-#include "tilemap_tile_lookup.h"
-#include "tilemap_viewport.h"
+#include "grid.h"
+#include "tile.h"
+#include "tile_lookup.h"
+#include "viewport.h"
 #include "viewport_compositor.h"
 #include <pixils/context.h>
 #include <pixils/geom.h>

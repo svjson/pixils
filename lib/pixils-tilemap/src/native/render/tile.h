@@ -1,7 +1,7 @@
-#ifndef PIXILS_TILEMAP__TILE_RENDERER_H
-#define PIXILS_TILEMAP__TILE_RENDERER_H
+#ifndef PIXILS_TILEMAP__RENDER__TILE_H
+#define PIXILS_TILEMAP__RENDER__TILE_H
 
-#include "tilemap_viewport.h"
+#include "viewport.h"
 #include <pixils/context.h>
 
 #include <roo/context.h>
@@ -82,4 +82,4 @@ namespace Pixils::Tilemap
                             const Roo::sptr_val& opts);
 } // namespace Pixils::Tilemap
 
-#endif /* PIXILS_TILEMAP__TILE_RENDERER_H */
+#endif /* PIXILS_TILEMAP__RENDER__TILE_H */

@@ -1,5 +1,5 @@
-#ifndef PIXILS_TILEMAP__MATERIALIZER_H
-#define PIXILS_TILEMAP__MATERIALIZER_H
+#ifndef PIXILS_TILEMAP__PROJECTION__TILEMAP_H
+#define PIXILS_TILEMAP__PROJECTION__TILEMAP_H
 
 #include <roo/runtime/value.h>
 
@@ -53,4 +53,4 @@ namespace Pixils::Tilemap
   Roo::sptr_val transition_tile_definition(const Roo::sptr_val& request);
 } // namespace Pixils::Tilemap
 
-#endif /* PIXILS_TILEMAP__MATERIALIZER_H */
+#endif /* PIXILS_TILEMAP__PROJECTION__TILEMAP_H */

@@ -1,6 +1,6 @@
-#include "grid_renderer.h"
+#include "grid.h"
 
-#include "tilemap_viewport.h"
+#include "viewport.h"
 #include <pixils/binding/color_namespace.h>
 #include <pixils/color.h>
 

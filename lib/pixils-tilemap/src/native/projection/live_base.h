@@ -1,5 +1,5 @@
-#ifndef PIXILS_TILEMAP__LIVE_BASE_H
-#define PIXILS_TILEMAP__LIVE_BASE_H
+#ifndef PIXILS_TILEMAP__PROJECTION__LIVE_BASE_H
+#define PIXILS_TILEMAP__PROJECTION__LIVE_BASE_H
 
 #include <roo/runtime/value.h>
 
@@ -17,4 +17,4 @@ namespace Pixils::Tilemap
   Roo::sptr_val live_base_tilemap(const Roo::sptr_val& tilemap, const Roo::sptr_val& opts);
 } // namespace Pixils::Tilemap
 
-#endif /* PIXILS_TILEMAP__LIVE_BASE_H */
+#endif /* PIXILS_TILEMAP__PROJECTION__LIVE_BASE_H */

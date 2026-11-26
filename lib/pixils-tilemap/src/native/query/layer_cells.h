@@ -1,5 +1,5 @@
-#ifndef PIXILS_TILEMAP__QUERY_H
-#define PIXILS_TILEMAP__QUERY_H
+#ifndef PIXILS_TILEMAP__QUERY__LAYER_CELLS_H
+#define PIXILS_TILEMAP__QUERY__LAYER_CELLS_H
 
 #include <roo/runtime/value.h>
 
@@ -17,4 +17,4 @@ namespace Pixils::Tilemap
   Roo::sptr_val find_layer_cells(const Roo::sptr_val& tilemap, const Roo::sptr_val& opts);
 } // namespace Pixils::Tilemap
 
-#endif /* PIXILS_TILEMAP__QUERY_H */
+#endif /* PIXILS_TILEMAP__QUERY__LAYER_CELLS_H */

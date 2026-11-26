@@ -1,7 +1,7 @@
 #include "projection_namespace.h"
 
-#include "../tilemap_live_base.h"
-#include "../tilemap_materializer.h"
+#include "projection/live_base.h"
+#include "projection/tilemap.h"
 
 #include <roo/runtime/value.h>
 

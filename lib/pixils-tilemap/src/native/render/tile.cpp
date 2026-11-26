@@ -1,4 +1,4 @@
-#include "tile_renderer.h"
+#include "tile.h"
 
 #include <pixils/asset/registry.h>
 #include <pixils/binding/color_namespace.h>

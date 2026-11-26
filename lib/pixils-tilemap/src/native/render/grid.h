@@ -1,5 +1,5 @@
-#ifndef PIXILS_TILEMAP__GRID_RENDERER_H
-#define PIXILS_TILEMAP__GRID_RENDERER_H
+#ifndef PIXILS_TILEMAP__RENDER__GRID_H
+#define PIXILS_TILEMAP__RENDER__GRID_H
 
 #include <pixils/context.h>
 
@@ -45,4 +45,4 @@ namespace Pixils::Tilemap
                                           const Viewport& viewport);
 } // namespace Pixils::Tilemap
 
-#endif /* PIXILS_TILEMAP__GRID_RENDERER_H */
+#endif /* PIXILS_TILEMAP__RENDER__GRID_H */

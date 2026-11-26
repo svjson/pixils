@@ -1,18 +1,17 @@
 #include "render_namespace.h"
 
-#include "../tilemap_renderer.h"
-#include "../tile_renderer.h"
-#include "../tilemap_tile_lookup.h"
-#include "../tilemap_viewport.h"
+#include "render/tile.h"
+#include "render/tile_lookup.h"
+#include "render/tilemap.h"
+#include "render/viewport.h"
 #include <pixils/binding/pixils_namespace.h>
 #include <pixils/binding/point_namespace.h>
 #include <pixils/binding/rect_namespace.h>
 
+#include <algorithm>
 #include <roo/host/schema.h>
 #include <roo/runtime/dict.h>
 #include <roo/runtime/value.h>
-
-#include <algorithm>
 
 namespace Pixils::Tilemap::Script
 {
