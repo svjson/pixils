@@ -1,0 +1,753 @@
+#include "layer.h"
+
+#include <algorithm>
+#include <roo/runtime/dict.h>
+#include <roo/runtime/seq.h>
+#include <roo/runtime/value.h>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+namespace Pixils::Tilemap
+{
+  namespace
+  {
+    Roo::sptr_val prop(const Roo::sptr_val& map, const std::string& key)
+    {
+      if (!map || map->type != Roo::Value::Type::MAP) return Roo::Constant::NIL;
+      return Roo::Dict::get_property(map, Roo::keyword(key));
+    }
+
+    std::string value_name(const Roo::sptr_val& value)
+    {
+      if (!value || value->type == Roo::Value::Type::NIL) return "";
+      std::string name = value->str();
+      if (!name.empty() && name.front() == ':') name = name.substr(1);
+      return name;
+    }
+
+    bool keyword_named(const Roo::sptr_val& value, const std::string& expected)
+    {
+      return value && value->type == Roo::Value::Type::KEYWORD &&
+             value_name(value) == expected;
+    }
+
+    std::string value_key(const Roo::sptr_val& value)
+    {
+      if (!value || value->type == Roo::Value::Type::NIL) return "nil";
+      return value->to_string();
+    }
+    bool same_value(const Roo::sptr_val& a, const Roo::sptr_val& b)
+    {
+      auto left = a ? a : Roo::Constant::NIL;
+      auto right = b ? b : Roo::Constant::NIL;
+      return *left == *right;
+    }
+
+    Roo::sptr_val map_value(std::initializer_list<Roo::sptr_val> entries)
+    {
+      return Roo::Value::map(Roo::sptr_val_v(entries));
+    }
+
+    void map_set(Roo::sptr_val& map, const std::string& key, const Roo::sptr_val& value)
+    {
+      Roo::Dict::set_property(map, Roo::keyword(key), value);
+    }
+
+    Roo::sptr_val keyword_value(const std::string& name)
+    {
+      return Roo::keyword(name);
+    }
+
+    std::string id_label(const Roo::sptr_val& value)
+    {
+      std::string text = value_key(value);
+      if (!text.empty() && text.front() == ':') return text.substr(1);
+      return text;
+    }
+
+    Roo::sptr_val render_layer_id_value(const Roo::sptr_val& source_layer_id,
+                                        const Roo::sptr_val& tileset)
+    {
+      return keyword_value(id_label(source_layer_id) + "/" + id_label(tileset));
+    }
+
+    std::vector<Roo::sptr_val> seq_children(const Roo::sptr_val& value)
+    {
+      if (!value ||
+          (value->type != Roo::Value::Type::VECTOR && value->type != Roo::Value::Type::LIST))
+        return {};
+      return Roo::get_children(*value);
+    }
+
+    std::vector<std::vector<Roo::sptr_val>> tile_rows(const Roo::sptr_val& tiles)
+    {
+      std::vector<std::vector<Roo::sptr_val>> rows;
+      for (const auto& row : seq_children(tiles))
+      {
+        rows.push_back(seq_children(row));
+      }
+      return rows;
+    }
+
+    Roo::sptr_val rows_value(const std::vector<std::vector<Roo::sptr_val>>& rows)
+    {
+      Roo::sptr_val_v row_values;
+      row_values.reserve(rows.size());
+      for (const auto& row : rows)
+      {
+        row_values.push_back(Roo::Value::vector(row));
+      }
+      return Roo::Value::vector(row_values);
+    }
+
+    std::vector<std::vector<Roo::sptr_val>> empty_rows(int width, int height)
+    {
+      std::vector<std::vector<Roo::sptr_val>> rows;
+      rows.reserve(std::max(0, height));
+      for (int y = 0; y < height; y++)
+      {
+        rows.emplace_back(std::max(0, width), Roo::Constant::NIL);
+      }
+      return rows;
+    }
+
+    Roo::sptr_val tile_at(const std::vector<std::vector<Roo::sptr_val>>& rows, int x, int y)
+    {
+      if (y < 0 || y >= static_cast<int>(rows.size())) return Roo::Constant::NIL;
+      const auto& row = rows[y];
+      if (x < 0 || x >= static_cast<int>(row.size())) return Roo::Constant::NIL;
+      return row[x];
+    }
+
+    struct GeneratedLayer
+    {
+      Roo::sptr_val id = Roo::Constant::NIL;
+      Roo::sptr_val label = Roo::Constant::NIL;
+      Roo::sptr_val tileset = Roo::Constant::NIL;
+      Roo::sptr_val source_layer_id = Roo::Constant::NIL;
+      Roo::sptr_val ruleset_id = Roo::Constant::NIL;
+      std::vector<std::vector<Roo::sptr_val>> tiles;
+      std::vector<std::vector<bool>> source_mask;
+    };
+
+    struct TerrainRuleMaterialization
+    {
+      std::vector<GeneratedLayer> generated_layers;
+      std::vector<std::vector<Roo::sptr_val>> transition_replacements;
+      std::vector<Roo::sptr_val> transition_tiles;
+      std::unordered_set<std::string> transition_tile_ids;
+    };
+
+    Roo::sptr_val materialization_rect_value(const Pixils::Rect& rect)
+    {
+      return map_value({keyword_value("x"),
+                        Roo::Value::number(rect.x),
+                        keyword_value("y"),
+                        Roo::Value::number(rect.y),
+                        keyword_value("w"),
+                        Roo::Value::number(rect.w),
+                        keyword_value("h"),
+                        Roo::Value::number(rect.h)});
+    }
+
+    std::vector<std::vector<Roo::sptr_val>> rows_in_region(
+      const std::vector<std::vector<Roo::sptr_val>>& rows,
+      const Pixils::Rect& rect)
+    {
+      auto out = empty_rows(rect.w, rect.h);
+      for (int y = 0; y < rect.h; y++)
+      {
+        for (int x = 0; x < rect.w; x++)
+        {
+          out[y][x] = tile_at(rows, rect.x + x, rect.y + y);
+        }
+      }
+      return out;
+    }
+
+    bool tile_ref_resolves(const TileIdsByTileset& tile_ids,
+                           const Roo::sptr_val& tileset,
+                           const Roo::sptr_val& tile)
+    {
+      auto tileset_found = tile_ids.find(value_key(tileset));
+      if (tileset_found == tile_ids.end()) return false;
+      return tileset_found->second.contains(value_key(tile));
+    }
+
+    Roo::sptr_val terrain_stamp_output_layer_key(const Roo::sptr_val& source_layer,
+                                                 const TerrainStampRuleset& ruleset,
+                                                 const OutputLayer& output_layer)
+    {
+      if (output_layer.target_layer->type != Roo::Value::Type::NIL)
+        return output_layer.target_layer;
+      Roo::sptr_val suffix = output_layer.id->type != Roo::Value::Type::NIL
+                               ? output_layer.id
+                               : terrain_stamp_output_tileset(ruleset, output_layer);
+      if (suffix->type == Roo::Value::Type::NIL) suffix = Roo::string("output");
+      return keyword_value(id_label(prop(source_layer, "id")) + "/" + id_label(ruleset.id) +
+                           "/" + id_label(suffix));
+    }
+
+    GeneratedLayer generated_layer_base(int width,
+                                        int height,
+                                        const Roo::sptr_val& source_layer,
+                                        const TerrainStampRuleset& ruleset,
+                                        const OutputLayer& output_layer)
+    {
+      GeneratedLayer layer;
+      layer.id = terrain_stamp_output_layer_key(source_layer, ruleset, output_layer);
+      layer.label = output_layer.label->type != Roo::Value::Type::NIL
+                      ? output_layer.label
+                      : (ruleset.label->type != Roo::Value::Type::NIL
+                           ? ruleset.label
+                           : Roo::string(layer.id->to_string()));
+      layer.tileset = terrain_stamp_output_tileset(ruleset, output_layer);
+      layer.source_layer_id = prop(source_layer, "id");
+      layer.ruleset_id = ruleset.id;
+      layer.tiles = empty_rows(width, height);
+      layer.source_mask =
+        std::vector<std::vector<bool>>(height, std::vector<bool>(width, false));
+      return layer;
+    }
+
+    int generated_layer_index(const std::vector<GeneratedLayer>& layers,
+                              const Roo::sptr_val& layer_id)
+    {
+      for (int index = 0; index < static_cast<int>(layers.size()); index++)
+      {
+        if (same_value(layers[index].id, layer_id)) return index;
+      }
+      return -1;
+    }
+
+    GeneratedLayer& ensure_generated_layer(std::vector<GeneratedLayer>& layers,
+                                           int width,
+                                           int height,
+                                           const Roo::sptr_val& source_layer,
+                                           const TerrainStampRuleset& ruleset,
+                                           const OutputLayer& output_layer)
+    {
+      auto layer_id = terrain_stamp_output_layer_key(source_layer, ruleset, output_layer);
+      int index = generated_layer_index(layers, layer_id);
+      if (index < 0)
+      {
+        layers.push_back(
+          generated_layer_base(width, height, source_layer, ruleset, output_layer));
+        return layers.back();
+      }
+      return layers[index];
+    }
+
+    bool output_entry_occupies_source(bool known_tilesets,
+                                      const TileIdsByTileset& tile_ids,
+                                      const TerrainStampRuleset& ruleset,
+                                      const OutputLayer& output_layer,
+                                      const Roo::sptr_val& tile)
+    {
+      bool resolves = true;
+      if (tile->type != Roo::Value::Type::NIL && known_tilesets)
+      {
+        resolves = tile_ref_resolves(tile_ids,
+                                     terrain_stamp_output_tileset(ruleset, output_layer),
+                                     tile);
+      }
+      if (!resolves) return false;
+      return tile->type != Roo::Value::Type::NIL || ruleset.unit_w != 1 ||
+             ruleset.unit_h != 1;
+    }
+
+    void add_unique_transition_tile(TerrainRuleMaterialization& result,
+                                    const Roo::sptr_val& tile)
+    {
+      if (tile->type == Roo::Value::Type::NIL) return;
+      std::string id = value_key(prop(tile, "id"));
+      if (result.transition_tile_ids.insert(id).second)
+      {
+        result.transition_tiles.push_back(tile);
+      }
+    }
+
+    void set_transition_replacement(TerrainRuleMaterialization& result,
+                                    int x,
+                                    int y,
+                                    const Roo::sptr_val& tile_ref)
+    {
+      if (tile_ref->type == Roo::Value::Type::NIL) return;
+      if (y < 0 || y >= static_cast<int>(result.transition_replacements.size())) return;
+      if (x < 0 || x >= static_cast<int>(result.transition_replacements[y].size()))
+      {
+        return;
+      }
+      result.transition_replacements[y][x] = tile_ref;
+    }
+
+    bool output_layer_generates_layer(const TerrainStampRuleset& ruleset,
+                                      const TerrainStampRule& rule,
+                                      const OutputLayer& output_layer)
+    {
+      for (const auto& entry : output_entries(ruleset, rule, output_layer))
+      {
+        if (entry.mask_ref->type == Roo::Value::Type::NIL &&
+            entry.overlay_ref->type == Roo::Value::Type::NIL)
+          return true;
+      }
+      return false;
+    }
+
+    void apply_output_entry(TerrainRuleMaterialization& result,
+                            const Pixils::Rect& rect,
+                            bool known_tilesets,
+                            const TileIdsByTileset& tile_ids,
+                            const Roo::sptr_val& tilemap,
+                            const Roo::sptr_val& mask_sets,
+                            const TileDefinitionsByTileset& tile_defs,
+                            const TerrainSet* terrain_set,
+                            const std::vector<std::vector<Roo::sptr_val>>& source_rows,
+                            const Roo::sptr_val& source_layer,
+                            const TerrainStampRuleset& ruleset,
+                            const TerrainStampRule& rule,
+                            const OutputLayer& output_layer,
+                            const OutputEntry& entry,
+                            int source_x,
+                            int source_y)
+    {
+      int x = source_x + entry.x - rule.anchor_x;
+      int y = source_y + entry.y - rule.anchor_y;
+      if (x < rect.x || x >= rect.x + rect.w || y < rect.y || y >= rect.y + rect.h)
+      {
+        return;
+      }
+      int local_x = x - rect.x;
+      int local_y = y - rect.y;
+
+      if (entry.mask_ref->type != Roo::Value::Type::NIL)
+      {
+        auto tile = transition_tile_definition(tilemap,
+                                               mask_sets,
+                                               tile_defs,
+                                               terrain_set,
+                                               source_rows,
+                                               ruleset,
+                                               rule,
+                                               entry.mask_ref,
+                                               source_x,
+                                               source_y);
+        add_unique_transition_tile(result, tile);
+        set_transition_replacement(
+          result,
+          local_x,
+          local_y,
+          tile->type == Roo::Value::Type::NIL ? entry.tile : transition_tile_ref(tile));
+        return;
+      }
+
+      if (entry.overlay_ref->type != Roo::Value::Type::NIL)
+      {
+        auto tile = transition_overlay_tile_definition(tilemap,
+                                                       tile_defs,
+                                                       terrain_set,
+                                                       source_rows,
+                                                       ruleset,
+                                                       rule,
+                                                       output_layer,
+                                                       entry.overlay_ref,
+                                                       source_x,
+                                                       source_y);
+        add_unique_transition_tile(result, tile);
+        auto replacement =
+          tile->type == Roo::Value::Type::NIL
+            ? transition_overlay_ref(ruleset, output_layer, entry.overlay_ref)
+            : transition_tile_ref(tile);
+        set_transition_replacement(
+          result,
+          local_x,
+          local_y,
+          replacement->type == Roo::Value::Type::NIL ? entry.tile : replacement);
+        return;
+      }
+
+      auto layer_id = terrain_stamp_output_layer_key(source_layer, ruleset, output_layer);
+      int index = generated_layer_index(result.generated_layers, layer_id);
+      if (index < 0) return;
+      auto& layer = result.generated_layers[index];
+      layer.tiles[local_y][local_x] = entry.tile;
+      layer.source_mask[local_y][local_x] = output_entry_occupies_source(known_tilesets,
+                                                                         tile_ids,
+                                                                         ruleset,
+                                                                         output_layer,
+                                                                         entry.tile);
+    }
+
+    void apply_output_layer(TerrainRuleMaterialization& result,
+                            const Pixils::Rect& rect,
+                            bool known_tilesets,
+                            const TileIdsByTileset& tile_ids,
+                            const Roo::sptr_val& tilemap,
+                            const Roo::sptr_val& mask_sets,
+                            const TileDefinitionsByTileset& tile_defs,
+                            const TerrainSet* terrain_set,
+                            const std::vector<std::vector<Roo::sptr_val>>& source_rows,
+                            const Roo::sptr_val& source_layer,
+                            const TerrainStampRuleset& ruleset,
+                            const TerrainStampRule& rule,
+                            const OutputLayer& output_layer,
+                            int source_x,
+                            int source_y)
+    {
+      if (output_layer_generates_layer(ruleset, rule, output_layer))
+      {
+        ensure_generated_layer(result.generated_layers,
+                               rect.w,
+                               rect.h,
+                               source_layer,
+                               ruleset,
+                               output_layer);
+      }
+
+      for (const auto& entry : output_entries(ruleset, rule, output_layer))
+      {
+        apply_output_entry(result,
+                           rect,
+                           known_tilesets,
+                           tile_ids,
+                           tilemap,
+                           mask_sets,
+                           tile_defs,
+                           terrain_set,
+                           source_rows,
+                           source_layer,
+                           ruleset,
+                           rule,
+                           output_layer,
+                           entry,
+                           source_x,
+                           source_y);
+      }
+    }
+
+    TerrainRuleMaterialization materialize_terrain_stamp_layers(
+      const Pixils::Rect& rect,
+      bool partial,
+      bool known_tilesets,
+      const TileIdsByTileset& tile_ids,
+      const Roo::sptr_val& tilemap,
+      const Roo::sptr_val& mask_sets,
+      const TileDefinitionsByTileset& tile_defs,
+      const std::unordered_map<std::string, TerrainSet>& terrain_sets,
+      const Roo::sptr_val& source_layer,
+      const std::vector<std::vector<Roo::sptr_val>>& source_rows,
+      const std::vector<TerrainStampRuleset>& rulesets)
+    {
+      TerrainRuleMaterialization result;
+      result.transition_replacements = empty_rows(rect.w, rect.h);
+      auto terrain_set_found =
+        terrain_sets.find(value_key(prop(source_layer, "terrain-set")));
+      const TerrainSet* terrain_set =
+        terrain_set_found == terrain_sets.end() ? nullptr : &terrain_set_found->second;
+      for (const auto& ruleset : rulesets)
+      {
+        if (!ruleset_applies_to_layer(ruleset, source_layer)) continue;
+        if (partial)
+        {
+          for (const auto& rule : ruleset.rules)
+          {
+            for (const auto& output_layer : rule.output_layers)
+            {
+              if (output_layer_generates_layer(ruleset, rule, output_layer))
+              {
+                ensure_generated_layer(result.generated_layers,
+                                       rect.w,
+                                       rect.h,
+                                       source_layer,
+                                       ruleset,
+                                       output_layer);
+              }
+            }
+          }
+        }
+        for (int y = rect.y; y < rect.y + rect.h; y++)
+        {
+          for (int x = rect.x; x < rect.x + rect.w; x++)
+          {
+            for (const auto& rule : ruleset.rules)
+            {
+              if (!terrain_rule_matches(source_rows, ruleset, rule, x, y)) continue;
+              for (const auto& output_layer : rule.output_layers)
+              {
+                apply_output_layer(result,
+                                   rect,
+                                   known_tilesets,
+                                   tile_ids,
+                                   tilemap,
+                                   mask_sets,
+                                   tile_defs,
+                                   terrain_set,
+                                   source_rows,
+                                   source_layer,
+                                   ruleset,
+                                   rule,
+                                   output_layer,
+                                   x,
+                                   y);
+              }
+              if (rule.exclusive) break;
+            }
+          }
+        }
+      }
+      return result;
+    }
+
+    bool source_masked(const std::vector<GeneratedLayer>& generated_layers, int x, int y)
+    {
+      for (const auto& layer : generated_layers)
+      {
+        if (y >= 0 && y < static_cast<int>(layer.source_mask.size()) && x >= 0 &&
+            x < static_cast<int>(layer.source_mask[y].size()) && layer.source_mask[y][x])
+        {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    std::vector<std::vector<Roo::sptr_val>> mask_terrain_layer(
+      const std::vector<std::vector<Roo::sptr_val>>& source_rows,
+      const std::vector<GeneratedLayer>& generated_layers)
+    {
+      auto rows = source_rows;
+      for (int y = 0; y < static_cast<int>(rows.size()); y++)
+      {
+        for (int x = 0; x < static_cast<int>(rows[y].size()); x++)
+        {
+          if (source_masked(generated_layers, x, y)) rows[y][x] = Roo::Constant::NIL;
+        }
+      }
+      return rows;
+    }
+
+    Roo::sptr_val transition_replacement_at(
+      const std::vector<std::vector<Roo::sptr_val>>& transition_replacements,
+      int x,
+      int y)
+    {
+      return tile_at(transition_replacements, x, y);
+    }
+
+    bool has_transition_replacements(
+      const std::vector<std::vector<Roo::sptr_val>>& transition_replacements)
+    {
+      for (const auto& row : transition_replacements)
+      {
+        for (const auto& cell : row)
+        {
+          if (cell->type != Roo::Value::Type::NIL) return true;
+        }
+      }
+      return false;
+    }
+
+    Roo::sptr_val layer_with_tiles(const Roo::sptr_val& source,
+                                   const std::vector<std::vector<Roo::sptr_val>>& rows)
+    {
+      auto layer = Roo::Dict::shallow_copy(source);
+      map_set(layer, "tiles", rows_value(rows));
+      return layer;
+    }
+
+    Roo::sptr_val materialize_terrain_layer_for_tileset(
+      const Roo::sptr_val& source_layer,
+      const TerrainSet* terrain_set,
+      const Roo::sptr_val& tileset,
+      bool split,
+      const std::vector<std::vector<Roo::sptr_val>>& source_rows,
+      const std::vector<std::vector<Roo::sptr_val>>& transition_replacements)
+    {
+      std::vector<std::vector<Roo::sptr_val>> rows;
+      rows.reserve(source_rows.size());
+      for (int y = 0; y < static_cast<int>(source_rows.size()); y++)
+      {
+        const auto& row = source_rows[y];
+        std::vector<Roo::sptr_val> out_row;
+        out_row.reserve(row.size());
+        for (int x = 0; x < static_cast<int>(row.size()); x++)
+        {
+          auto replacement = transition_replacement_at(transition_replacements, x, y);
+          if (replacement->type != Roo::Value::Type::NIL)
+          {
+            out_row.push_back(same_value(prop(replacement, "tileset"), tileset)
+                                ? replacement
+                                : Roo::Constant::NIL);
+            continue;
+          }
+
+          TerrainPreview preview =
+            find_terrain_preview(terrain_set, terrain_cell_value(row[x]));
+          out_row.push_back(same_value(preview.tileset, tileset) ? preview.tile
+                                                                 : Roo::Constant::NIL);
+        }
+        rows.push_back(std::move(out_row));
+      }
+
+      auto layer = layer_with_tiles(source_layer, rows);
+      if (split)
+        map_set(layer, "id", render_layer_id_value(prop(source_layer, "id"), tileset));
+      map_set(layer, "render-source-layer-id", prop(source_layer, "id"));
+      map_set(layer, "data-kind", keyword_value("tile-ref"));
+      map_set(layer, "tileset", tileset);
+      return layer;
+    }
+
+    std::vector<Roo::sptr_val> materialize_terrain_layer(
+      const Roo::sptr_val& source_layer,
+      const std::unordered_map<std::string, TerrainSet>& terrain_sets,
+      const std::vector<std::vector<Roo::sptr_val>>& source_rows,
+      const std::vector<std::vector<Roo::sptr_val>>& transition_replacements)
+    {
+      auto terrain_set_id = value_key(prop(source_layer, "terrain-set"));
+      auto terrain_set_found = terrain_sets.find(terrain_set_id);
+      const TerrainSet* terrain_set =
+        terrain_set_found == terrain_sets.end() ? nullptr : &terrain_set_found->second;
+      auto tilesets = collect_preview_tilesets(terrain_set);
+      if (has_transition_replacements(transition_replacements))
+      {
+        tilesets.push_back(keyword_value("pixils-transition-tiles"));
+      }
+      bool split = tilesets.size() > 1;
+      std::vector<Roo::sptr_val> out;
+      if (tilesets.empty())
+      {
+        auto layer = Roo::Dict::shallow_copy(source_layer);
+        map_set(layer, "data-kind", keyword_value("tile-ref"));
+        map_set(layer, "tileset", Roo::Constant::NIL);
+        out.push_back(layer);
+        return out;
+      }
+      for (const auto& tileset : tilesets)
+      {
+        out.push_back(materialize_terrain_layer_for_tileset(source_layer,
+                                                            terrain_set,
+                                                            tileset,
+                                                            split,
+                                                            source_rows,
+                                                            transition_replacements));
+      }
+      return out;
+    }
+
+    Roo::sptr_val generated_layer_value(const GeneratedLayer& layer)
+    {
+      std::vector<std::vector<Roo::sptr_val>> mask_rows;
+      mask_rows.reserve(layer.source_mask.size());
+      for (const auto& row : layer.source_mask)
+      {
+        std::vector<Roo::sptr_val> mask_row;
+        mask_row.reserve(row.size());
+        for (bool value : row)
+        {
+          mask_row.push_back(Roo::Value::boolean(value));
+        }
+        mask_rows.push_back(std::move(mask_row));
+      }
+
+      return map_value({keyword_value("id"),
+                        layer.id,
+                        keyword_value("label"),
+                        layer.label,
+                        keyword_value("kind"),
+                        keyword_value("tile"),
+                        keyword_value("role"),
+                        keyword_value("derived"),
+                        keyword_value("data-kind"),
+                        keyword_value("tile-ref"),
+                        keyword_value("tileset"),
+                        layer.tileset,
+                        keyword_value("render-source-layer-id"),
+                        layer.source_layer_id,
+                        keyword_value("ruleset"),
+                        layer.ruleset_id,
+                        keyword_value("replaces-source?"),
+                        Roo::Value::boolean(true),
+                        keyword_value("tiles"),
+                        rows_value(layer.tiles),
+                        keyword_value("source-mask"),
+                        rows_value(mask_rows)});
+    }
+
+  } // namespace
+
+  LayerMaterialization materialize_layer(
+    const Pixils::Rect& rect,
+    bool partial,
+    bool show_rules,
+    bool known_tilesets,
+    const TileIdsByTileset& tile_ids,
+    const Roo::sptr_val& tilemap,
+    const Roo::sptr_val& mask_sets,
+    const TileDefinitionsByTileset& tile_defs,
+    const Roo::sptr_val& layer,
+    const std::unordered_map<std::string, TerrainSet>& terrain_sets,
+    const std::vector<TerrainStampRuleset>& rulesets)
+  {
+    bool terrain_layer = keyword_named(prop(layer, "data-kind"), "terrain");
+    auto source_rows = tile_rows(prop(layer, "tiles"));
+    auto render_rows = partial ? rows_in_region(source_rows, rect) : source_rows;
+    TerrainRuleMaterialization generated =
+      (show_rules && terrain_layer)
+        ? materialize_terrain_stamp_layers(rect,
+                                           partial,
+                                           known_tilesets,
+                                           tile_ids,
+                                           tilemap,
+                                           mask_sets,
+                                           tile_defs,
+                                           terrain_sets,
+                                           layer,
+                                           source_rows,
+                                           rulesets)
+        : TerrainRuleMaterialization{{}, empty_rows(rect.w, rect.h), {}, {}};
+
+    LayerMaterialization out;
+    if (terrain_layer)
+    {
+      auto masked_rows = mask_terrain_layer(render_rows, generated.generated_layers);
+      auto source_layer = layer_with_tiles(layer, masked_rows);
+      auto terrain_layers = materialize_terrain_layer(source_layer,
+                                                      terrain_sets,
+                                                      masked_rows,
+                                                      generated.transition_replacements);
+      if (partial)
+      {
+        auto source_rect = materialization_rect_value(rect);
+        for (auto& render_layer : terrain_layers)
+        {
+          map_set(render_layer, "render-source-rect", source_rect);
+        }
+      }
+      out.layers.insert(out.layers.end(), terrain_layers.begin(), terrain_layers.end());
+    }
+    else
+    {
+      auto copied = layer_with_tiles(layer, render_rows);
+      if (prop(copied, "data-kind")->type == Roo::Value::Type::NIL)
+      {
+        map_set(copied, "data-kind", keyword_value("tile-ref"));
+      }
+      if (partial)
+      {
+        map_set(copied, "render-source-rect", materialization_rect_value(rect));
+      }
+      out.layers.push_back(copied);
+    }
+    for (const auto& generated_layer : generated.generated_layers)
+    {
+      out.layers.push_back(generated_layer_value(generated_layer));
+    }
+    out.transition_tiles = generated.transition_tiles;
+    return out;
+  }
+
+} // namespace Pixils::Tilemap
