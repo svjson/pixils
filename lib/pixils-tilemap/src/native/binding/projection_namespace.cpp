@@ -2,6 +2,7 @@
 
 #include "projection/live_base.h"
 #include "projection/tilemap.h"
+#include "projection/transition.h"
 
 #include <roo/runtime/value.h>
 

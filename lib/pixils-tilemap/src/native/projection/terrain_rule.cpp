@@ -345,6 +345,37 @@ namespace Pixils::Tilemap
                                                                : output_layer.tileset;
   }
 
+  std::vector<OutputEntry> output_entries(const TerrainStampRuleset& ruleset,
+                                          const TerrainStampRule& rule,
+                                          const OutputLayer& output_layer)
+  {
+    if (ruleset.unit_w == 1 && ruleset.unit_h == 1)
+    {
+      return {OutputEntry{
+        rule.anchor_x,
+        rule.anchor_y,
+        tile_at(output_layer.tiles, rule.anchor_x, rule.anchor_y),
+        tile_at(output_layer.transition_masks, rule.anchor_x, rule.anchor_y),
+        tile_at(output_layer.transition_overlays, rule.anchor_x, rule.anchor_y)}};
+    }
+
+    std::vector<OutputEntry> out;
+    for (int tile_y = 0; tile_y < static_cast<int>(output_layer.tiles.size()); tile_y++)
+    {
+      for (int tile_x = 0; tile_x < static_cast<int>(output_layer.tiles[tile_y].size());
+           tile_x++)
+      {
+        out.push_back(
+          OutputEntry{tile_x,
+                      tile_y,
+                      output_layer.tiles[tile_y][tile_x],
+                      tile_at(output_layer.transition_masks, tile_x, tile_y),
+                      tile_at(output_layer.transition_overlays, tile_x, tile_y)});
+      }
+    }
+    return out;
+  }
+
   Roo::sptr_val first_opposing_terrain_at(
     const std::vector<std::vector<Roo::sptr_val>>& source_rows,
     const TerrainStampRuleset& ruleset,

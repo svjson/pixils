@@ -68,6 +68,21 @@ namespace Pixils::Tilemap
   };
 
   /**
+   * @brief One positioned output of a decoded terrain stamp rule.
+   *
+   * The tile, transition mask, and transition overlay are parallel values at
+   * the same output position. Nil values indicate absent outputs.
+   */
+  struct OutputEntry
+  {
+    int x = 0;
+    int y = 0;
+    Roo::sptr_val tile = Roo::Constant::NIL;
+    Roo::sptr_val mask_ref = Roo::Constant::NIL;
+    Roo::sptr_val overlay_ref = Roo::Constant::NIL;
+  };
+
+  /**
    * @brief Read the terrain identity of a source cell.
    *
    * @param cell Terrain ID or cell map containing `:terrain`.
@@ -154,6 +169,21 @@ namespace Pixils::Tilemap
    */
   Roo::sptr_val terrain_stamp_output_tileset(const TerrainStampRuleset& ruleset,
                                              const OutputLayer& output_layer);
+
+  /**
+   * @brief Expand a rule output layer into positioned entries.
+   *
+   * Unit-sized rules use the anchor position. Larger terrain units traverse
+   * every tile position in output row order.
+   *
+   * @param ruleset Ruleset supplying terrain-unit dimensions.
+   * @param rule Rule supplying the output anchor.
+   * @param output_layer Output layer containing tile, mask, and overlay rows.
+   * @return Entries in output traversal order.
+   */
+  std::vector<OutputEntry> output_entries(const TerrainStampRuleset& ruleset,
+                                          const TerrainStampRule& rule,
+                                          const OutputLayer& output_layer);
 
   /**
    * @brief Find an opposing terrain for a matched rule at a source cell.
