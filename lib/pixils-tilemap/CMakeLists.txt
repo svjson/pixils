@@ -12,6 +12,7 @@ add_library(pixils_tilemap_roo_native SHARED
   src/native/render/viewport_compositor.cpp
   src/native/render/grid.cpp
   src/native/projection/tilemap.cpp
+  src/native/projection/terrain_rule.cpp
   src/native/projection/terrain_set.cpp
   src/native/projection/substitution.cpp
   src/native/projection/live_base.cpp
