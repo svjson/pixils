@@ -1,7 +1,8 @@
 {:name pixils-test
  :version "0.1.0"
  :description "Pixils test support package."
- :dependencies {pixils "0.1.0"}
+ :dependencies {pixils "0.1.0"
+                proof "0.1.0"}
  :load-roots ["src"]
  :namespace-roots {pixils.test "src"}
  :native-libraries [{:name "pixils-test-native"
