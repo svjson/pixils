@@ -61,3 +61,47 @@
             :indicator-size {:w 12 :h 10}
             :indicator-rendered? true}
            result))))
+
+
+
+;; pixils.test/layout!
+
+(deftest layout!/preserves-underlay-states-across-three-modes
+  (s/when []
+    (let [app (px/make-app {:package-root "."
+                            :buffer-width 80
+                            :buffer-height 60
+                            :render-backend false})]
+      (px/eval!
+       app
+       "(pixils/defmode layout-root
+          {:init (fn [_state _ctx] {:marker :root})
+           :children [{:mode 'ui/text
+                       :state {:value \"Root\"}}]})
+        (pixils/defmode layout-middle
+          {:init (fn [_state _ctx] {:marker :middle})
+           :after-layout (fn [state _ctx]
+                           (assoc state :laid-out? true))
+           :compose {:render :pass}
+           :children [{:mode 'ui/text
+                       :state {:value \"Middle\"}}]})
+        (pixils/defmode layout-top
+          {:init (fn [_state _ctx] {:marker :top})
+           :compose {:render :pass}
+           :children [{:mode 'ui/text
+                       :state {:value \"Top\"}}]})")
+      (px/push-mode! app 'layout-root)
+      (px/push-mode! app 'layout-middle)
+      (px/push-mode! app 'layout-top)
+      (px/layout! app)
+      (px/pop-mode! app nil)
+      (let [middle (px/active-state app)]
+        (px/pop-mode! app nil)
+        {:middle middle
+         :root (px/active-state app)})))
+
+  (s/then [states]
+    (is (= {:middle {:marker :middle
+                     :laid-out? true}
+            :root {:marker :root}}
+           states))))

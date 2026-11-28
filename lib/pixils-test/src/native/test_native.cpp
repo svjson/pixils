@@ -249,7 +249,7 @@ namespace
                                          hook_args.render_args[1]))
         {
           session->mode_stack.update_state(session->ctx_stack[ctx_idx]->state,
-                                           render_stack.size() - i);
+                                           i);
         }
       }
 
