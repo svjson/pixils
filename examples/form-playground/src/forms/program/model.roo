@@ -37,23 +37,23 @@
 (def program-layout-fragments
   {:talk-entry [:kind
                 :color
-                :title
+                [:field :title {:auto-focus? true}]
                 :speaker
                 :duration]
    :workshop-entry [:kind
                     :color
-                    :title
+                    [:field :title {:auto-focus? true}]
                     :facilitator
                     :capacity
                     :hands-on?]
    :panel-entry [:kind
                  :color
-                 :topic
+                 [:field :topic {:auto-focus? true}]
                  :moderator
                  :panelist]
    :break-entry [:kind
                  :color
-                 :label
+                 [:field :label {:auto-focus? true}]
                  :duration]})
 
 (def conferences
