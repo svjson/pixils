@@ -52,7 +52,6 @@
     :merged-shape
     {:extends :generator-shape-base
      :fields {:parts {:type :array
-                      :item-label {:path [:id]}
                       :items {:ref :part}}}}
     :generator-shape
     {:type :union
@@ -64,7 +63,6 @@
      :fields {:id {:type :text}
               :shape {:ref :generator-shape}}}}
    :schema {:type :array
-            :item-label {:path [:id]}
             :items {:ref :generator}}})
 
 (def initial-generators
@@ -83,6 +81,11 @@
    :children
    [(form/make {:schema schema
                 :value (ui/bind-state :generators)
+                :layout {:root {:item-label {:path [:id]}}
+                         :fragments {:merged-shape
+                                     [:type
+                                      [:field :parts
+                                       {:item-label {:path [:id]}}]]}}
                 :mode :live
                 :field-label-style {:width 112 :height 18}
                 :control-style {:width :fill :height 22}})]

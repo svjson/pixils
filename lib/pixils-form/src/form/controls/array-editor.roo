@@ -184,8 +184,8 @@
                 (summary-field-spec item-schema field-id))
       :default [{:label "Value"}])))
 
-(defun array-summary-specs [field-schema item-schema]
-  (or (:item-summary field-schema)
+(defun array-summary-specs [field-layout item-schema]
+  (or (:item-summary field-layout)
       (inferred-summary-specs item-schema)))
 
 (defun summary-entry-value [item spec]
@@ -759,12 +759,12 @@
 
 (defun array-control-view [field-id field-schema opts items-binding]
   (let [item-schema (array-item-schema field-schema opts)
-        summary-specs (array-summary-specs field-schema item-schema)
         field-layout (:field/layout opts)
+        summary-specs (array-summary-specs field-layout item-schema)
         item-editor (or (:item-editor field-layout) :dialog)
         item-editor-id (when (map? item-editor) (:layout-ref item-editor))
         no-selection (no-selection-policy item-editor)
-        item-label (or (:item-label field-layout) (:item-label field-schema))
+        item-label (:item-label field-layout)
         dialog? (or (= (item-editor-presentation
                         {:item-editor item-editor
                          :array-editor (:array-editor field-schema)})

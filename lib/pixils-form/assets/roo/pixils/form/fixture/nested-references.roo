@@ -9,7 +9,6 @@
    {:group {:type :object
             :fields {:name {:type :text}
                      :members {:type :array
-                               :item-label {:path [:name]}
                                :items {:ref :member}}}}
     :member/base {:type :object
                   :fields {:name {:type :text}
@@ -26,7 +25,6 @@
                         :agent {:ref :member/agent}}}}
    :schema {:type :object
             :fields {:groups {:type :array
-                              :item-label {:path [:name]}
                               :items {:ref :group}}}}})
 
 (def groups
@@ -49,7 +47,6 @@
    {:group {:type :object
             :fields {:name {:type :text}
                      :members {:type :array
-                               :item-label {:path [:name]}
                                :items {:ref :member}}}}
     :member {:type :object
              :fields {:name {:type :text
@@ -61,7 +58,6 @@
                                                :label-path [:name]}}}}}
    :schema {:type :object
             :fields {:groups {:type :array
-                              :item-label {:path [:name]}
                               :items {:ref :group}}}}})
 
 (defmode nested-references-probe
@@ -74,12 +70,14 @@
       :layout
       {:root [[:row
                [:field :groups
-                {:item-editor {:layout-ref :selected-group}}]
+                {:item-label {:path [:name]}
+                 :item-editor {:layout-ref :selected-group}}]
                {:id :selected-group}]]
        :fragments
        {:group [[:row
                  [:field :members
-                  {:item-editor {:layout-ref :selected-member}}]
+                  {:item-label {:path [:name]}
+                   :item-editor {:layout-ref :selected-member}}]
                  {:id :selected-member}]]
         :member [:name :kind :email :command]}}
       :mode :live})]
@@ -100,10 +98,12 @@
                 {:id :grace :name "Grace"}]
       :layout {:root [[:row
                        [:field :groups
-                        {:item-editor {:layout-ref :selected-group}}]
+                        {:item-label {:path [:name]}
+                         :item-editor {:layout-ref :selected-group}}]
                        {:id :selected-group}]]
                :fragments {:group [[:field :members
-                                    {:new-value {:name "New member"
+                                    {:item-label {:path [:name]}
+                                     :new-value {:name "New member"
                                                  :speaker :ada}}]]}}
       :mode :live})]
    :on {:form/change

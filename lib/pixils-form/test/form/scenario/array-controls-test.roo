@@ -11,16 +11,16 @@
 
 (deftest make/renders-root-array-editor-for-object-items
   (let [view (form/make {:schema {:type :array
-                                  :item-label {:path [:relation]}
-                                  :item-summary [{:label "Relation"
-                                                  :path [:relation]}
-                                                 {:label "Priority"
-                                                  :path [:priority]}]
                                   :items {:type :object
                                           :fields {:relation {:type :keyword
                                                               :valid-values [
                                                                :place-relation/works-at]}
                                                    :priority {:type :integer}}}}
+                         :layout {:item-label {:path [:relation]}
+                                  :item-summary [{:label "Relation"
+                                                  :path [:relation]}
+                                                 {:label "Priority"
+                                                  :path [:priority]}]}
                          :value [{:relation :place-relation/works-at
                                   :priority 10}]})
         array-control (-> view :children head :children head)
@@ -53,7 +53,10 @@
                                                                :valid-values [
                                                                 :place/dawnkeep-stables]}
                                                     :anchor {:type :keyword}}}}}
-                         :layout [:field/relations]
+                         :layout [[:field :field/relations
+                                   {:item-label {:path [:place-id]}
+                                    :item-summary [{:label "Anchor"
+                                                    :path [:anchor]}]}]]
                          :value {:field/relations
                                  [{:place-id :place/dawnkeep-stables
                                    :anchor :stable/aisle}]}})
@@ -64,13 +67,15 @@
         summary-view (nth (:children content-row) 1)
         action-row (nth (:children array-control) 1)]
     (is (= {:array-mode 'pixils/form-array-control
-            :selection {:mode 'pixils/form-selection :activate-event :form/edit-item}
+            :selection {:mode 'pixils/form-selection
+                        :item-label {:path [:place-id]}
+                        :activate-event :form/edit-item}
             :summary {:mode 'pixils/form-array-summary
-                      :specs [{:label ":place-id" :path [:place-id]}
-                              {:label ":anchor" :path [:anchor]}]}
+                      :specs [{:label "Anchor" :path [:anchor]}]}
             :action-count 3}
            {:array-mode (:mode array-control)
             :selection {:mode (:mode selection-view)
+                        :item-label (-> selection-view :state :item-label)
                         :activate-event (-> selection-view :state :activate-event)}
             :summary {:mode (:mode summary-view) :specs (-> summary-view :state :specs)}
             :action-count (count (:children action-row))}))))
@@ -88,7 +93,7 @@
                           :array-layout=>
                           (fn [{:keys [content actions]}]
                             {:class :people-layout
-                             :children (concat actions [content])})}] ]})
+                             :children (append actions content)})}] ]})
         array-control (-> view :children head :children head :children head
                           :children (nth 1))
         custom-layout (-> array-control :children head)]

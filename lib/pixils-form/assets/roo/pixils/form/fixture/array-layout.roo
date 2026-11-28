@@ -27,7 +27,6 @@
            :fields {:name {:type :text}}}}
    :schema {:type :object
             :fields {:items {:type :array
-                             :item-label {:path [:name]}
                              :items {:ref :item}}}}})
 
 (def object-array-value
@@ -88,6 +87,7 @@
                {:label false
                 :summary false
                 :actions false
+                :item-label {:path [:name]}
                 :item-editor {:layout-ref :selected-item}}]
               {:id :selected-item
                :class :fill-editor}]

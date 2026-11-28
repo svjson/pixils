@@ -78,7 +78,7 @@
 
   (s/then [result]
     (is (= {:effective-heights [:fill :fill :fill]
-            :bounds-heights [240 240 208]}
+            :bounds-heights [240 240 240]}
            result))))
 
 (deftest layout-item-editor/fills-nested-form-from-one-themed-boundary

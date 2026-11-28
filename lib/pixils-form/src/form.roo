@@ -849,7 +849,10 @@
         root (model-schema/resolved-root-schema schema)]
     (case (:type root)
       :array [(array-editor-control/array-control-view
-               nil root opts (ui/bind-state :value))]
+               nil root
+               (assoc opts :field/layout
+                           (form-layout/normalize-layout-item layout))
+               (ui/bind-state :value))]
       :default
       (let [defaulted-layout (or layout (default-layout schema opts))
             children (case (:type root)
