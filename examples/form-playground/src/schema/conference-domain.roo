@@ -79,14 +79,6 @@
             :program/name {:type :text
                            :required true}
             :program/entries {:type :array
-                              :item-label {:path [:title]
-                                           :empty "Untitled entry"}
-                              :item-summary [{:label "Type"
-                                              :path [:kind]}
-                                             {:label "Title"
-                                              :path [:title]}
-                                             {:label "Person"
-                                              :path [:speaker]}]
                               :items {:ref :program-entry/program}}}})
 
 

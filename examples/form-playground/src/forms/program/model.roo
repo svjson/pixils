@@ -20,7 +20,15 @@
   [:program/name
    [:field
     :program/entries
-    {:new-value {:kind :talk
+    {:item-label {:path [:title]
+                  :empty "Untitled entry"}
+     :item-summary [{:label "Type"
+                     :path [:kind]}
+                    {:label "Title"
+                     :path [:title]}
+                    {:label "Person"
+                     :path [:speaker]}]
+     :new-value {:kind :talk
                  :color {:r 0x4f :g 0x83 :b 0xcc :a 255}
                  :title ""
                  :speaker :person/ada
