@@ -79,11 +79,6 @@
             :program/name {:type :text
                            :required true}
             :program/entries {:type :array
-                              :new-template {:kind :talk
-                                             :color {:r 0x4f :g 0x83 :b 0xcc :a 255}
-                                             :title ""
-                                             :speaker :person/ada
-                                             :duration 30}
                               :item-label {:path [:title]
                                            :empty "Untitled entry"}
                               :item-summary [{:label "Type"
