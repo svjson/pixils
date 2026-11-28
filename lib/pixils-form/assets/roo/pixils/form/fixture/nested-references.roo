@@ -43,6 +43,27 @@
                :kind :agent
                :command "review"}]}])
 
+(def save-schema
+  "Schema for saving a child from a nested array dialog."
+  {:definitions
+   {:group {:type :object
+            :fields {:name {:type :text}
+                     :members {:type :array
+                               :item-label {:path [:name]}
+                               :items {:ref :member}}}}
+    :member {:type :object
+             :fields {:name {:type :text
+                             :required true}
+                      :speaker {:type :keyword
+                                :required true
+                                :valid-values {:from []
+                                               :value-path [:id]
+                                               :label-path [:name]}}}}}
+   :schema {:type :object
+            :fields {:groups {:type :array
+                              :item-label {:path [:name]}
+                              :items {:ref :group}}}}})
+
 (defmode nested-references-probe
   {:init (fn [_state _ctx]
            {:form-value {:groups groups}})
@@ -61,6 +82,29 @@
                   {:item-editor {:layout-ref :selected-member}}]
                  {:id :selected-member}]]
         :member [:name :kind :email :command]}}
+      :mode :live})]
+   :on {:form/change
+        (fn [state event _ctx]
+          (ui/stop-propagation! event)
+          (assoc state :form-value (-> event :payload :form-value)))}})
+
+(defmode nested-array-save-probe
+  {:init (fn [_state _ctx]
+           {:form-value {:groups [{:name "Maintainers"
+                                  :members []}]}})
+   :children
+   [(form/make
+     {:schema save-schema
+      :value (ui/bind-state :form-value)
+      :context [{:id :ada :name "Ada"}
+                {:id :grace :name "Grace"}]
+      :layout {:root [[:row
+                       [:field :groups
+                        {:item-editor {:layout-ref :selected-group}}]
+                       {:id :selected-group}]]
+               :fragments {:group [[:field :members
+                                    {:new-value {:name "New member"
+                                                 :speaker :ada}}]]}}
       :mode :live})]
    :on {:form/change
         (fn [state event _ctx]

@@ -70,3 +70,42 @@
             :field-ids [:groups :members :name :kind :command]
             :selected-member "Lin"}
            result))))
+
+(deftest nested-references/saves-new-member-through-dialog
+  (s/given
+    (let [app (px/make-app {:package-root "."
+                            :buffer-width 800
+                            :buffer-height 400
+                            :render-backend false})]
+      (px/eval-file! app "assets/roo/pixils/form/fixture/nested-references.roo")
+      (px/push-mode! app 'nested-array-save-probe)
+      (px/settle-layout! app)
+      app))
+
+  (s/when [app]
+    (px/click! app (last (px/find-views-containing app "ui/button" "Add")))
+    (px/settle-layout! app)
+    (let [dialog? (= "ui/dialog-frame" (px/active-mode-name app))]
+      (px/click! app (px/find-view app "ui/text-input-inner"))
+      (px/press-modified-key! app :left-ctrl :a)
+      (for [character "robin"]
+        (px/press-key! app (keyword (str character))))
+      (px/press-key! app :tab)
+      (px/settle-layout! app)
+      (px/click! app (px/find-view app "ui/combo-box"))
+      (px/settle-layout! app)
+      (px/click! app (px/find-view-containing app "ui/combo-box-item" "Grace"))
+      (px/settle-layout! app)
+      (px/click! app (px/find-view-containing app "ui/button" "OK"))
+      (px/settle-layout! app)
+      {:dialog? dialog?
+       :active-mode (px/active-mode-name app)
+       :groups (-> (px/active-state app) :form-value :groups)}))
+
+  (s/then [result]
+    (is (= {:dialog? true
+            :active-mode "nested-array-save-probe"
+            :groups [{:name "Maintainers"
+                      :members [{:name "robin"
+                                 :speaker :grace}]}]}
+           result))))
