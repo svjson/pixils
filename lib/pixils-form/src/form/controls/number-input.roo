@@ -15,7 +15,7 @@
                                       (:allow-fractions? schema)
                                       (= (:type schema) :number))
                   :disabled? disabled?
-                  :auto-focus? (:auto-focus? schema)
+                  :auto-focus? (-> options :field/layout :auto-focus?)
                   :commit-on (if (contains? schema :commit-on)
                                (:commit-on schema)
                                :blur)}

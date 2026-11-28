@@ -36,6 +36,14 @@
            {:label (-> field :children head :state :value)
             :control-mode (-> field :children (nth 1) :mode)}))))
 
+(deftest make/uses-scalar-root-layout-for-focus
+  (let [view (form/make {:schema {:type :text}
+                         :layout {:root [{:type :field :auto-focus? true}]}
+                         :value "grass"})
+        control (-> view :children head :children head :children head
+                    :children head)]
+    (is (= true (get-in control [:state :component :auto-focus?])))))
+
 (deftest make/renders-combined-model-layout-from-resolved-schema
   (let [view (form/make {:model :person
                          :models {:person {:schema person/schema
@@ -59,10 +67,9 @@
 
 (deftest make/renders-keyword-fields-with-prefixed-input
   (let [view (form/make {:schema {:field/id {:type :keyword
-                                             :required true
-                                             :auto-focus? true}}
+                                             :required true}}
                          :text {:field/id "Id"}
-                         :layout [:field/id]
+                         :layout [[:field :field/id {:auto-focus? true}]]
                          :value {:field/id :scene/ground}})
         field-view (-> view :children head :children head :children head)
         control (nth (:children field-view) 1)
@@ -76,6 +83,24 @@
             :prefix (get-in prefix [:state :value])
             :editor-mode (:mode editor)
             :auto-focus? (get-in editor [:state :component :auto-focus?])}))))
+
+(deftest make/uses-field-layout-for-focus
+  (let [view (form/make {:schema {:title {:type :text :auto-focus? true}
+                                  :name {:type :string}
+                                  :count {:type :integer}
+                                  :ratio {:type :number}}
+                         :layout [[:field :title {:auto-focus? false}]
+                                  :name
+                                  [:field :count {:auto-focus? true}]
+                                  [:field :ratio {:auto-focus? true}]]
+                         :value {:title "Title"
+                                 :name "Name"
+                                 :count 2
+                                 :ratio 0.5}})
+        fields (-> view :children head :children head :children)]
+    (is (= [false nil true true]
+           (for [field fields]
+             (-> field :children (nth 1) :state :component :auto-focus?))))))
 
 (deftest make/renders-valid-values-fields-with-select-control
   (let [view (form/make {:schema {:field/role {:type :keyword

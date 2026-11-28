@@ -41,7 +41,7 @@
                       :class [:ui/muted :pixils.form/keyword-prefix]
                       :state {:value ":"}}
                      (make {:value (ui/project-state :value)
-                            :auto-focus? (:auto-focus? schema)
+                            :auto-focus? (-> options :field/layout :auto-focus?)
                             :disabled? (ui/project-state :disabled?)
                             :read-only? (:read-only? schema)})]}
          (form-layout/style-map (:control-style options))))

@@ -6,7 +6,7 @@
 (defun content-policy
   "Applies form text editing without replacing the externally supplied value.
 
-  Edits update the local string draft and emit stock text-input events."
+   Edits update the local string draft and emit stock text-input events."
   [state operation value ctx]
   (case operation
     :edit
@@ -42,7 +42,7 @@
   "Builds the text-input presentation for a resolved form-field context."
   [{:keys [schema value disabled? options]}]
   (make (merge {:value value
-                :auto-focus? (:auto-focus? schema)
+                :auto-focus? (-> options :field/layout :auto-focus?)
                 :emit-blur? true
                 :disabled? disabled?
                 :read-only? (:read-only? schema)}

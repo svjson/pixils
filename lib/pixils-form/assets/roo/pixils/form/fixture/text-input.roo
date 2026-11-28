@@ -5,12 +5,14 @@
 
 (defmode text-input-form-probe
   {:init (fn [_state _ctx] {:form-value {:name "Ada"}})
-   :children [(form/make {:schema {:name {:type :text :auto-focus? true}}
+   :children [(form/make {:schema {:name {:type :text}}
+                         :layout [[:field :name {:auto-focus? true}]]
                          :value (ui/bind-state :form-value)})]})
 
 (defmode scalar-text-input-form-probe
   {:init (fn [_state _ctx] {:form-value "Ada"})
-   :children [(form/make {:schema {:type :text :auto-focus? true}
+   :children [(form/make {:schema {:type :text}
+                         :layout [{:type :field :auto-focus? true}]
                          :value (ui/bind-state :form-value)})]
    :on {:form/draft-change
         (fn [state event _ctx]
@@ -24,5 +26,6 @@
                (cond-> state
                  next-value? (assoc :form-value (:next-form-value state))
                  next-value? (dissoc :next-form-value))))
-   :children [(form/make {:schema {:name {:type :keyword :auto-focus? true}}
+   :children [(form/make {:schema {:name {:type :keyword}}
+                         :layout [[:field :name {:auto-focus? true}]]
                          :value (ui/bind-state :form-value)})]})
