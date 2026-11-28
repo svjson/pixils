@@ -12,13 +12,12 @@
            :layout {:direction :column
                     :gap 8}}
    :children [(form/make {:schema {:id {:type :keyword
-                                        :required true
-                                        :auto-focus? true}
+                                        :required true}
                                    :name {:type :text
                                           :required true}}
                           :text {:id "Id"
                                  :name "Name"}
-                          :layout [[:id :name]]
+                          :layout [[[:field :id {:auto-focus? true}] :name]]
                           :style {:width :fill
                                   :height :shrink
                                   :layout {:direction :column
@@ -90,7 +89,7 @@
 
 (defun open!
   "Opens a shared identity dialog and reports the result to opts :result-event.
-  opts accepts :title, :id, :name, :context, and :result-event."
+   opts accepts :title, :id, :name, :context, and :result-event."
   [ctx opts]
   (push-mode! 'identity-dialog-modal
               {:title (:title opts)

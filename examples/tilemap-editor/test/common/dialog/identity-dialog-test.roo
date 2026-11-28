@@ -3,7 +3,7 @@
             [pixils.test :as px]
             [tilemap-editor.common.dialog.identity-dialog :as identity-dialog]))
 
-(deftest identity-dialog-uses-pixils-form-for-identity
+(deftest identity-dialog-body/focuses-the-id-field
   (let [app (px/make-app {:package-root "."
                                :buffer-width 400
                                :buffer-height 300
@@ -18,14 +18,18 @@
     (px/render! app)
     (let [identity-form (px/find-view app "pixils/form")
           buttons (px/find-view app "identity-dialog-buttons")
-          form-state (px/view-state identity-form)]
-      (is (= "identity-dialog-modal" (px/active-mode-name app)))
-      (is (not (nil? identity-form)))
-      (is (= "Id" (get-in form-state [:form/render-opts :text :id])))
-      (is (= "Name" (get-in form-state [:form/render-opts :text :name])))
-      (is (= [:id :name] (head (:form/layout form-state))))
-      (is (= true (get-in form-state [:schema :id :auto-focus?])))
-      (is (not (nil? buttons)))
-      (is (= {:id :demo
-              :name "Demo"}
-             (:identity (px/view-state buttons)))))))
+          form-state (px/view-state identity-form)
+          id-input (px/find-view app "ui/text-input-inner")]
+      (is (= {:active-mode "identity-dialog-modal"
+              :form? true
+              :labels {:id "Id" :name "Name"}
+              :id-focused? true
+              :buttons? true
+              :identity {:id :demo :name "Demo"}}
+             {:active-mode (px/active-mode-name app)
+              :form? (some? identity-form)
+              :labels (select-keys (-> form-state :form/render-opts :text)
+                                   [:id :name])
+              :id-focused? (-> id-input :interaction :focused)
+              :buttons? (some? buttons)
+              :identity (:identity (px/view-state buttons))})))))
