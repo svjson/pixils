@@ -1,49 +1,153 @@
 (ns tilemap-editor.view.tilemap.dimensions-dialog-test
   (:require proof.core
+            [proof.syntax :as s]
+            [pixils.test :as px]
             [tilemap-editor.view.tilemap.dimensions-dialog :as dialog]))
 
-(deftest map-dimensions-confirm-button-binds_dimensions
-  (let [button (dialog/map-dimensions-confirm-button-child)]
-    (is (= "OK" (get-in button [:state :label])))
-    (is (contains? (:state button) :dimensions))
-    (is (contains? (:state button) :valid?))))
 
-(deftest map-dimensions-form-uses_pixils_form_schema_paths
-  (let [view (dialog/dimension-form)]
-    (is (= 'pixils/form (:mode view)))
-    (is (= [:tile-size :w]
-           (get-in view [:state :schema :map-dimensions/tile-width :path])))
-    (is (= [:tile-size :h]
-           (get-in view [:state :schema :map-dimensions/tile-height :path])))))
+
+;; tilemap-editor.view.tilemap.dimensions-dialog/apply-dimension-form-change
 
-(deftest map-dimension-change-scales_locked_tile_proportion
-  (let [state (dialog/apply-map-dimension-change
-               {:tile-size {:w 18 :h 22}
-                :tile-proportion {:w 18 :h 22}
-                :lock-tile-proportion? true}
-               :tile-width
-               36)]
-    (is (= {:w 36 :h 44} (:tile-size state)))))
-
-(deftest map-dimension-change-can_adjust_tile_sides_independently
-  (let [state (dialog/apply-map-dimension-change
-               {:tile-size {:w 18 :h 22}
-                :tile-proportion {:w 18 :h 22}
-                :lock-tile-proportion? false}
-               :tile-width
-               36)]
-    (is (= {:w 36 :h 22} (:tile-size state)))))
-
-(deftest map-dimension-form-change-keeps_nested_dimensions_model
-  (let [state (dialog/apply-dimension-form-change
-               {:dimensions {:width 10
-                             :height 12
-                             :tile-size {:w 18 :h 22}}
-                :tile-proportion {:w 18 :h 22}
-                :lock-tile-proportion? true}
-               :tile-width
-               36)]
+(deftest apply-dimension-form-change/scales-locked-tile-proportion
+  (let [state {:dimensions {:width 10
+                            :height 12
+                            :tile-size {:w 18 :h 22}}
+               :tile-proportion {:w 18 :h 22}
+               :lock-tile-proportion? true}
+        dimensions {:width 10
+                    :height 12
+                    :tile-size {:w 36 :h 22}}]
     (is (= {:width 10
             :height 12
             :tile-size {:w 36 :h 44}}
-           (:dimensions state)))))
+           (:dimensions (dialog/apply-dimension-form-change state dimensions))))))
+
+(deftest apply-dimension-form-change/adjusts-tile-sides-independently
+  (let [state {:dimensions {:width 10
+                            :height 12
+                            :tile-size {:w 18 :h 22}}
+               :tile-proportion {:w 18 :h 22}
+               :lock-tile-proportion? false}
+        dimensions {:width 10
+                    :height 12
+                    :tile-size {:w 36 :h 22}}]
+    (is (= dimensions
+           (:dimensions (dialog/apply-dimension-form-change state dimensions))))))
+
+(deftest apply-dimension-form-change/preserves-incomplete-drafts
+  (let [state {:dimensions {:width 10
+                            :height 12
+                            :tile-size {:w 18 :h 22}}
+               :tile-proportion {:w 18 :h 22}
+               :lock-tile-proportion? true}
+        incomplete (dialog/apply-dimension-form-change
+                    state
+                    {:width 10
+                     :height 12
+                     :tile-size {:w nil :h 22}})
+        completed (dialog/apply-dimension-form-change
+                   incomplete
+                   {:width 10
+                    :height 12
+                    :tile-size {:w 36 :h 22}})]
+    (is (= {:incomplete {:w nil :h 22}
+            :completed {:w 36 :h 44}}
+           {:incomplete (-> incomplete :dimensions :tile-size)
+            :completed (-> completed :dimensions :tile-size)}))))
+
+(deftest apply-dimension-form-change/preserves-invalid-map-dimensions
+  (let [state {:dimensions {:width 10
+                            :height 12
+                            :tile-size {:w 16 :h 16}}
+               :tile-proportion {:w 16 :h 16}
+               :lock-tile-proportion? true}
+        dimensions {:width nil
+                    :height 12
+                    :tile-size {:w 16 :h 16}}]
+    (is (= dimensions
+           (:dimensions (dialog/apply-dimension-form-change state dimensions))))))
+
+
+
+;; tilemap-editor.view.tilemap.dimensions-dialog/map-dimensions-dialog-modal
+
+(deftest map-dimensions-dialog-modal/uses-form-validation-for-confirm
+  (s/given
+    (let [app (px/make-app {:package-root "."
+                            :render-backend false})]
+      (px/push-mode! app 'ui/tab-panel-empty)
+      (px/push-mode-with-state! app
+                                'map-dimensions-dialog-modal
+                                {:dimensions {:width 10
+                                              :height 12
+                                              :tile-size {:w 16 :h 16}}
+                                 :tile-proportion {:w 16 :h 16}
+                                 :lock-tile-proportion? true})
+      (px/settle-layout! app)
+      app))
+
+  (s/when [app]
+    (let [confirm (find-first (px/find-views app "pixils/form-action")
+                              (fn [view]
+                                (= "OK" (:label (px/view-state view)))))
+          enabled? (not (:disabled? (px/view-state confirm)))]
+      (px/click! app (head (px/find-views app "ui/number-input")))
+      (px/press-modified-key! app :left-ctrl :a)
+      (px/press-key! app :backspace)
+      (px/settle-layout! app)
+      (let [invalid {:form-valid? (:valid? (px/view-state
+                                            (px/find-view app "pixils/form")))
+                     :dialog-width (-> (px/active-state app) :dimensions :width)
+                     :confirm-disabled? (:disabled? (px/view-state confirm))}]
+        (px/press-key! app :2)
+        (px/press-key! app :enter)
+        (px/settle-layout! app)
+        (let [restored {:form-valid? (:valid? (px/view-state
+                                              (px/find-view app "pixils/form")))
+                        :dialog-width (-> (px/active-state app) :dimensions :width)
+                        :confirm-disabled? (:disabled? (px/view-state confirm))}]
+          (px/click! app
+                     (find-first (px/find-views app "ui/button")
+                                 (fn [view]
+                                   (= "OK" (:label (px/view-state view))))))
+          {:initially-enabled? enabled?
+           :invalid invalid
+           :restored restored
+           :active-mode (px/active-mode-name app)}))))
+
+  (s/then [result]
+    (is (= {:initially-enabled? true
+            :invalid {:form-valid? false
+                      :dialog-width ""
+                      :confirm-disabled? true}
+            :restored {:form-valid? true
+                       :dialog-width 2
+                       :confirm-disabled? false}
+            :active-mode "ui/tab-panel-empty-root"}
+           result))))
+
+(deftest map-dimensions-dialog-modal/locks-tile-proportion-during-form-edits
+  (s/given
+    (let [app (px/make-app {:package-root "."
+                            :render-backend false})]
+      (px/push-mode-with-state! app
+                                'map-dimensions-dialog-modal
+                                {:dimensions {:width 10
+                                              :height 12
+                                              :tile-size {:w 16 :h 16}}
+                                 :tile-proportion {:w 16 :h 16}
+                                 :lock-tile-proportion? true})
+      (px/settle-layout! app)
+      app))
+
+  (s/when [app]
+    (px/click! app (nth (px/find-views app "ui/number-input") 2))
+    (px/press-modified-key! app :left-ctrl :a)
+    (px/press-key! app :3)
+    (px/press-key! app :6)
+    (px/press-key! app :enter)
+    (px/settle-layout! app)
+    (-> (px/active-state app) :dimensions :tile-size))
+
+  (s/then [tile-size]
+    (is (= {:w 36 :h 36} tile-size))))

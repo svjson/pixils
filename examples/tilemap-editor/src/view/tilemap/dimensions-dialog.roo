@@ -4,7 +4,6 @@
             [pixils.tilemap.project.model :as data]
             [pixils.ui :as ui]
             [pixils.ui.checkbox :as chk]
-            [pixils.ui.number-input :as ni]
             [pixils.ui.window :as w]
             [tilemap-editor.model.map-schemas :as map-schemas]))
 
@@ -16,13 +15,19 @@
 
 (def dimensions-layout
   [[:map-dimensions/width :map-dimensions/height]
-   [:map-dimensions/tile-width :map-dimensions/tile-height]])
-
-(def dimension-fields
-  {:map-dimensions/width :width
-   :map-dimensions/height :height
-   :map-dimensions/tile-width :tile-width
-   :map-dimensions/tile-height :tile-height})
+   [:map-dimensions/tile-width :map-dimensions/tile-height]
+   {:type :row
+    :style {:width :fill
+            :height 24
+            :layout {:direction :row
+                     :gap :space-between}}
+    :children [[:action :map-dimensions/cancel
+                {:label "Cancel"
+                 :button-style {:width 78 :height 24}}]
+               [:action :map-dimensions/confirm
+                {:label "OK"
+                 :enabled-when :valid?
+                 :button-style {:width 78 :height 24}}]]}])
 
 (def form-style
   {:width :fill
@@ -47,42 +52,11 @@
   {:width :fill
    :height 22})
 
-(defcomponent map-dimension-number-control
-  {:on {:number-input/change (fn [state event ctx]
-
-                                 (ui/emit! (:view ctx)
-                                           :map-dimensions/change
-                                           {:dimension (:dimension state)
-                                            :value (-> event :payload :value)})
-                                 state)}
-   :children [(ni/make {:value (ui/bind-state :value)
-                        :min (ui/bind-state :min)
-                        :max (ui/bind-state :max)
-                        :step (ui/bind-state :step)
-                        :style {:width :fill
-                                :height 22}})]})
-
-(defun dimension-number-control [{:keys [id schema value options]}]
-  {:mode 'map-dimension-number-control
-   :style (or (:control-style options) form-control-style)
-   :state {:dimension (get (:dimension-fields options) id)
-           :value value
-           :min (:min schema)
-           :max (:max schema)
-           :step (or (:step schema) 1)}})
-
-(def dimension-controls
-  {:integer dimension-number-control})
-
 (defun dimension-form []
   (form/make {:schema map-schemas/map-dimensions-schema
               :text dimensions-text
               :layout dimensions-layout
-              :controls dimension-controls
-              :dimension-fields dimension-fields
               :value (ui/bind-state :dimensions)
-              :valid? (ui/bind-state :valid?)
-              :errors (ui/bind-state :errors)
               :style form-style
               :field-style form-field-style
               :row-style form-row-style
@@ -97,88 +71,61 @@
   (data/map-dimension (int (+ (/ (* value to-size) from-size) 0.5))
                       data/tile-size))
 
-(defun resize-tile-dim-with-lock [tile-size dimension value lock? proportion]
-  (let [tile-size (data/map-tile-dim tile-size)
-        value (data/map-dimension value data/tile-size)
-        proportion (data/map-tile-dim (or proportion tile-size))]
-    (cond
-      (and lock? (= dimension :tile-width))
-      {:w value
-       :h (rounded-proportion-dimension value (:w proportion) (:h proportion))}
+(defun resize-tile-dim-with-lock
+  "Scales the paired tile dimension from the locked proportion.
 
-      lock?
-      {:w (rounded-proportion-dimension value (:h proportion) (:w proportion))
-       :h value}
+   Args:
+   - `tile-size`: Draft tile size.
+   - `dimension`: Edited tile-width or tile-height dimension.
+   - `value`: Numeric edited size.
+   - `proportion`: Tile size defining the locked ratio.
 
-      (= dimension :tile-width) (assoc tile-size :w value)
-      :default (assoc tile-size :h value))))
+   Returns:
+   Tile size map with the paired dimension adjusted."
+  [tile-size dimension value proportion]
+  (let [proportion (data/map-tile-dim (or proportion tile-size))]
+    (case dimension
+      :tile-width {:w value
+                   :h (rounded-proportion-dimension value
+                                                    (:w proportion)
+                                                    (:h proportion))}
+      :tile-height {:w (rounded-proportion-dimension value
+                                                     (:h proportion)
+                                                     (:w proportion))
+                    :h value})))
 
-(defun apply-map-dimension-change [state dimension value]
-  (case dimension
-    :width (assoc state :width value)
-    :height (assoc state :height value)
-    :tile-width (update state
-                        :tile-size
-                        (fn [tile-size]
-                          (resize-tile-dim-with-lock
-                           tile-size
-                           dimension
-                           value
-                           (:lock-tile-proportion? state)
-                           (:tile-proportion state))))
-    :tile-height (update state
-                         :tile-size
-                         (fn [tile-size]
-                           (resize-tile-dim-with-lock
-                            tile-size
-                            dimension
-                            value
-                            (:lock-tile-proportion? state)
-                            (:tile-proportion state))))
-    :default state))
+(defun apply-dimension-form-change
+  "Applies a form draft and adjusts a numeric tile edit when locked.
 
-(defun apply-dimension-form-change [state dimension value]
-  (let [form-state (merge (:dimensions state)
-                          {:lock-tile-proportion? (:lock-tile-proportion? state)
-                           :tile-proportion (:tile-proportion state)})
-        next-form-state (apply-map-dimension-change form-state dimension value)]
-    (assoc state :dimensions (dimensions-value next-form-state))))
+   Incomplete and invalid drafts remain unchanged for form validation.
 
-(defcomponent map-dimensions-confirm-button
-  {:extend 'ui/button
-   :update (fn [state ctx]
-             (assoc state :disabled? (not (:valid? state))))
-   :on-click (fn [state event ctx]
+   Args:
+   - `state`: Dialog state with current dimensions and proportion settings.
+   - `dimensions`: Complete draft value emitted by PixilsForm.
 
-                 (when (:valid? state)
-                   (let [dimensions (dimensions-value (:dimensions state))]
-                     (ui/emit! (:view ctx)
-                               :map-dimensions/confirm
-                               (select-keys dimensions [:width :height :tile-size]))))
-                 state)})
-
-(defun map-dimensions-confirm-button-child []
-  {:mode 'map-dimensions-confirm-button
-   :style {:width 78
-           :height 24}
-   :state {:label "OK"
-           :dimensions (ui/bind-state :dimensions)
-           :valid? (ui/bind-state :valid?)}})
-
-(defcomponent map-dimensions-dialog-buttons
-  {:style {:width :fill
-           :height 24
-           :layout {:direction :row
-                    :gap :space-between}}
-   :children [{:mode 'ui/button
-               :style {:width 78
-                       :height 24}
-               :state {:label "Cancel"}
-               :on-click (fn [state event ctx]
-
-                             (ui/emit! (:view ctx) :map-dimensions/cancel)
-                             state)}
-              (map-dimensions-confirm-button-child)]})
+   Returns:
+   Dialog state containing the draft dimensions."
+  [state dimensions]
+  (let [previous-size (-> state :dimensions :tile-size)
+        tile-size (:tile-size dimensions)
+        changed-dimension (cond
+                            (not= (:w previous-size) (:w tile-size)) :tile-width
+                            (not= (:h previous-size) (:h tile-size)) :tile-height)
+        value (case changed-dimension
+                :tile-width (:w tile-size)
+                :tile-height (:h tile-size)
+                :default nil)]
+    (assoc state
+           :dimensions
+           (cond-> dimensions
+             (and changed-dimension
+                  (:lock-tile-proportion? state)
+                  (number? value))
+             (assoc :tile-size
+                    (resize-tile-dim-with-lock tile-size
+                                               changed-dimension
+                                               value
+                                               (:tile-proportion state)))))))
 
 (defcomponent map-dimensions-dialog-body
   {:class :ui/content
@@ -187,20 +134,17 @@
            :padding 10
            :layout {:direction :column
                     :gap 8}}
-   :children [(dimension-form)
-              (chk/make {:label "Lock proportion"
+   :children [(chk/make {:label "Lock proportion"
                          :checked? (ui/bind-state :lock-tile-proportion?)
                          :value :lock-tile-proportion?})
-              {:mode 'map-dimensions-dialog-buttons
-               :state {:dimensions (ui/bind-state :dimensions)
-                       :valid? (ui/bind-state :valid?)}}]})
+              (dimension-form)]})
 
 (defmode map-dimensions-dialog-modal
-  {:on {:map-dimensions/change (fn [state {:keys [payload]} ctx]
-                                 (apply-dimension-form-change
-                                  state
-                                  (:dimension payload)
-                                  (:value payload)))
+  {:on {:form/draft-change (fn [state event _ctx]
+                            (ui/stop-propagation! event)
+                            (apply-dimension-form-change
+                             state
+                             (-> event :payload :form-value)))
         :checkbox/change (fn [state {:keys [payload]} ctx]
                            (case (:value payload)
                              :lock-tile-proportion?
@@ -219,12 +163,9 @@
         :map-dimensions/confirm (fn [state event ctx]
 
                                     (ui/stop-propagation! event)
-                                    (pop-mode! {:type :confirm
-                                                :width (-> event :payload :width)
-                                                :height (-> event :payload :height)
-                                                :tile-size (-> event
-                                                               :payload
-                                                               :tile-size)})
+                                    (pop-mode! (assoc (dimensions-value
+                                                       (:dimensions state))
+                                                      :type :confirm))
                                     state)}
    :compose {:render :pass}
    :children [(w/make {:title-bar {:title "Map Dimensions"}
@@ -232,31 +173,24 @@
                                :lock-tile-proportion?
                                (ui/bind-state :lock-tile-proportion?)
                                :tile-proportion
-                               (ui/bind-state :tile-proportion)
-                               :valid? (ui/bind-state :valid?)
-                               :errors (ui/bind-state :errors)}
+                               (ui/bind-state :tile-proportion)}
                        :body [{:mode 'map-dimensions-dialog-body
                                :state {:dimensions (ui/bind-state :dimensions)
                                        :lock-tile-proportion?
                                        (ui/bind-state :lock-tile-proportion?)
                                        :tile-proportion
-                                       (ui/bind-state :tile-proportion)
-                                       :valid? (ui/bind-state :valid?)
-                                       :errors (ui/bind-state :errors)}}]})]})
+                                       (ui/bind-state :tile-proportion)}}]})]})
 
 (defun open! [state ctx]
   (let [tile-size (data/map-tile-dim (:tile-size state))]
-
-      (push-mode! 'map-dimensions-dialog-modal
-                  {:dimensions {:width (data/map-dimension (:map-width state)
-                                                           data/map-width)
-                                :height (data/map-dimension (:map-height state)
-                                                            data/map-height)
-                                :tile-size tile-size}
-                   :tile-proportion tile-size
-                   :lock-tile-proportion? true
-                   :valid? false
-                   :errors {}}
-                  {:origin {:view (:view ctx)
-                            :event :map/dimensions-dialog-result}})
-      state))
+    (push-mode! 'map-dimensions-dialog-modal
+                {:dimensions {:width (data/map-dimension (:map-width state)
+                                                         data/map-width)
+                              :height (data/map-dimension (:map-height state)
+                                                          data/map-height)
+                              :tile-size tile-size}
+                 :tile-proportion tile-size
+                 :lock-tile-proportion? true}
+                {:origin {:view (:view ctx)
+                          :event :map/dimensions-dialog-result}})
+    state))
