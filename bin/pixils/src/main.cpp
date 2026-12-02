@@ -224,16 +224,18 @@ int main(int argc, char** argv)
   try
   {
     Pixils::RenderContext& ctx = sdl->render_context();
+    std::vector<std::string> arguments(argv + 2, argv + argc);
 
     Roo::Package::LoadedNativePackages native_packages;
     Roo::Runtime runtime =
       Pixils::init_roo_runtime(ctx,
                                "main",
-                               [&target](Pixils::RuntimeConfiguration* cfg)
+                               [&target, &arguments](Pixils::RuntimeConfiguration* cfg)
                                {
                                  cfg->load_path = target->load_path;
                                  cfg->namespace_roots = target->namespace_roots;
                                  cfg->asset_base_path = target->asset_base_path.string();
+                                 cfg->arguments = arguments;
                                },
                                {});
 

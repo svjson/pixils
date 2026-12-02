@@ -47,3 +47,12 @@ set_tests_properties(
   PROPERTIES
     LABELS core
 )
+
+add_test(
+  NAME pixils_launch_arguments
+  COMMAND ${CMAKE_COMMAND}
+    -DPIXILS_BIN=$<TARGET_FILE:pixils_bin>
+    -DPIXILS_REPO_ROOT=${CMAKE_SOURCE_DIR}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/test/launch_arguments.cmake
+)
+set_tests_properties(pixils_launch_arguments PROPERTIES LABELS core)

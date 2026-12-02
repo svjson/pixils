@@ -1,0 +1,12 @@
+(ns pixils.launch-arguments-test
+  (:require pixils))
+
+(prn! pixils/arguments)
+
+(defmode root
+  {:update (fn [state ctx] state)})
+
+(defprogram launch-arguments-test
+  {:display {:resolution {:w 16 :h 16}}
+   :target-frame-rate 30
+   :initial-mode 'root})
