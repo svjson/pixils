@@ -17,6 +17,7 @@
 #include <roo/namespace.h>
 #include <roo/reader.h>
 #include <roo/runtime/dict.h>
+#include <roo/runtime/seq.h>
 #include <roo/runtime/value.h>
 #include <string>
 #include <vector>
@@ -208,7 +209,28 @@ namespace
     return value->str();
   }
 
-  void run_target(const LaunchTarget& target)
+  std::vector<std::string> context_arguments(const Roo::sptr_val& context)
+  {
+    auto value = Roo::Dict::get_property(context, Roo::keyword("args"));
+    if (!value || value->type == Roo::Value::Type::NIL) return {};
+    if (value->type != Roo::Value::Type::VECTOR)
+    {
+      throw Roo::TypeError("pixils.runner/run context key :args must be a vector");
+    }
+
+    std::vector<std::string> arguments;
+    for (const auto& entry : Roo::get_children(*value))
+    {
+      if (entry->type != Roo::Value::Type::STRING)
+      {
+        throw Roo::TypeError("pixils.runner/run context key :args must contain strings");
+      }
+      arguments.push_back(entry->str());
+    }
+    return arguments;
+  }
+
+  void run_target(const LaunchTarget& target, const std::vector<std::string>& arguments)
   {
     auto sdl = Pixils::init_sdl("Pixils", Pixils::SDLLifetime::HOSTED);
     if (!sdl)
@@ -222,11 +244,12 @@ namespace
     Roo::Runtime runtime =
       Pixils::init_roo_runtime(ctx,
                                "main",
-                               [&target](Pixils::RuntimeConfiguration* cfg)
+                               [&target, &arguments](Pixils::RuntimeConfiguration* cfg)
                                {
                                  cfg->load_path = target.load_path;
                                  cfg->namespace_roots = target.namespace_roots;
                                  cfg->asset_base_path = target.asset_base_path.string();
+                                 cfg->arguments = arguments;
                                },
                                {});
 
@@ -266,6 +289,7 @@ namespace
     EXEC_BODY(RunBangFunction, exec_run)
     {
       auto package_root = required_context_string(args[0], "package-root");
+      auto arguments = context_arguments(args[0]);
       auto target = resolve_launch_target(package_root);
       if (!target.has_value())
       {
@@ -273,7 +297,7 @@ namespace
                                        package_root + "'.");
       }
 
-      run_target(*target);
+      run_target(*target, arguments);
       return Roo::Constant::NIL;
     }
   } // namespace Function

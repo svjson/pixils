@@ -11,6 +11,8 @@
 #include <pixils/ui/theme.h>
 
 #include <memory>
+#include <string>
+#include <vector>
 #include <roo/exec.h>
 #include <roo/host/object.h>
 #include <roo/namespace.h>
@@ -944,11 +946,14 @@ namespace Pixils::Script
   class PixilsNamespace : public Roo::Namespace
   {
    public:
-    PixilsNamespace(const RenderContext& render_context);
-    explicit PixilsNamespace(std::unique_ptr<RenderContext> render_context);
+    PixilsNamespace(const RenderContext& render_context,
+                    const std::vector<std::string>& arguments = {});
+    explicit PixilsNamespace(std::unique_ptr<RenderContext> render_context,
+                             const std::vector<std::string>& arguments = {});
 
    private:
-    explicit PixilsNamespace(Roo::sptr_val render_context);
+    PixilsNamespace(Roo::sptr_val render_context,
+                    const std::vector<std::string>& arguments);
   };
 
 } // namespace Pixils::Script

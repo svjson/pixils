@@ -91,16 +91,29 @@ namespace Pixils
     }
   } // namespace
 
-  std::vector<std::unique_ptr<Roo::Namespace>> make_roo_native_namespaces(RenderContext& ctx)
+  std::vector<std::unique_ptr<Roo::Namespace>> make_roo_native_namespaces(
+    RenderContext& ctx, const std::vector<std::string>& arguments)
   {
-    return make_native_namespaces(std::make_unique<Pixils::Script::PixilsNamespace>(ctx));
+    return make_native_namespaces(
+      std::make_unique<Pixils::Script::PixilsNamespace>(ctx, arguments));
   }
 
   std::vector<std::unique_ptr<Roo::Namespace>> make_roo_native_namespaces(
-    std::unique_ptr<RenderContext> ctx)
+    std::unique_ptr<RenderContext> ctx, const std::vector<std::string>& arguments)
   {
     return make_native_namespaces(
-      std::make_unique<Pixils::Script::PixilsNamespace>(std::move(ctx)));
+      std::make_unique<Pixils::Script::PixilsNamespace>(std::move(ctx), arguments));
+  }
+
+  void install_native_namespaces(RenderContext& ctx, RuntimeConfiguration& config)
+  {
+    auto namespaces = make_roo_native_namespaces(ctx, config.arguments);
+    namespaces.push_back(std::make_unique<Roo::Namespace>(Roo::make_io_namespace()));
+    for (auto& custom : config.native_namespaces)
+    {
+      namespaces.push_back(std::move(custom));
+    }
+    config.native_namespaces = std::move(namespaces);
   }
 
   Roo::Runtime init_roo_runtime(RenderContext& ctx,
@@ -114,18 +127,15 @@ namespace Pixils
                                 std::function<void(RuntimeConfiguration*)> init_fn,
                                 const std::vector<std::string>& source_files)
   {
-    std::vector<std::unique_ptr<Roo::Namespace>> namespaces =
-      make_roo_native_namespaces(ctx);
-    namespaces.push_back(std::make_unique<Roo::Namespace>(Roo::make_io_namespace()));
-
-    RuntimeConfiguration rtconfig{.native_namespaces = std::move(namespaces),
-                                  .load_path = {"."},
-                                  .namespace_roots = {}};
+    RuntimeConfiguration rtconfig{};
+    rtconfig.load_path = {"."};
 
     if (init_fn)
     {
       init_fn(&rtconfig);
     }
+
+    install_native_namespaces(ctx, rtconfig);
 
     ctx.asset_registry = std::make_unique<Asset::Registry>(ctx, rtconfig.asset_base_path);
     ctx.font_registry = std::make_unique<FontRegistry>();
@@ -169,18 +179,15 @@ namespace Pixils
     std::function<void(RuntimeConfiguration*)> init_fn,
     const std::vector<std::string>& source_files)
   {
-    std::vector<std::unique_ptr<Roo::Namespace>> namespaces =
-      make_roo_native_namespaces(ctx);
-    namespaces.push_back(std::make_unique<Roo::Namespace>(Roo::make_io_namespace()));
-
-    RuntimeConfiguration rtconfig{.native_namespaces = std::move(namespaces),
-                                  .load_path = {"."},
-                                  .namespace_roots = {}};
+    RuntimeConfiguration rtconfig{};
+    rtconfig.load_path = {"."};
 
     if (init_fn)
     {
       init_fn(&rtconfig);
     }
+
+    install_native_namespaces(ctx, rtconfig);
 
     ctx.asset_registry = std::make_unique<Asset::Registry>(ctx, rtconfig.asset_base_path);
     ctx.font_registry = std::make_unique<FontRegistry>();

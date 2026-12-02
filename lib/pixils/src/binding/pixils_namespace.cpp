@@ -1466,19 +1466,29 @@ namespace Pixils::Script
 
   NOBJ_PROP_GET_ADAPTER__FIELD(ResolutionAdapter, dimension, DimensionAdapter);
 
-  PixilsNamespace::PixilsNamespace(const RenderContext& render_context)
-    : PixilsNamespace(RenderContextAdapter::make_ref(render_context))
+  PixilsNamespace::PixilsNamespace(const RenderContext& render_context,
+                                   const std::vector<std::string>& arguments)
+    : PixilsNamespace(RenderContextAdapter::make_ref(render_context), arguments)
   {
   }
 
-  PixilsNamespace::PixilsNamespace(std::unique_ptr<RenderContext> render_context)
-    : PixilsNamespace(RenderContextAdapter::claim(std::move(render_context)))
+  PixilsNamespace::PixilsNamespace(std::unique_ptr<RenderContext> render_context,
+                                   const std::vector<std::string>& arguments)
+    : PixilsNamespace(RenderContextAdapter::claim(std::move(render_context)), arguments)
   {
   }
 
-  PixilsNamespace::PixilsNamespace(Roo::sptr_val render_context)
+  PixilsNamespace::PixilsNamespace(Roo::sptr_val render_context,
+                                   const std::vector<std::string>& arguments)
     : Roo::Namespace(NS_PIXILS)
   {
+    Roo::sptr_val_v argument_values;
+    argument_values.reserve(arguments.size());
+    for (const auto& argument : arguments)
+    {
+      argument_values.push_back(Roo::string(argument));
+    }
+    values.emplace("arguments", Roo::vector(argument_values));
     values.emplace("mode-stack", Roo::vector({}));
     values.emplace("mode-stack-messages", Roo::vector({}));
     values.emplace("components", Roo::map({}));

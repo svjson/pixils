@@ -16,12 +16,13 @@ namespace Pixils
     std::vector<std::string> load_path;
     std::vector<Roo::NamespaceRoot> namespace_roots;
     std::string asset_base_path = ".";
+    std::vector<std::string> arguments;
   };
 
   std::vector<std::unique_ptr<Roo::Namespace>> make_roo_native_namespaces(
-    RenderContext& ctx);
+    RenderContext& ctx, const std::vector<std::string>& arguments = {});
   std::vector<std::unique_ptr<Roo::Namespace>> make_roo_native_namespaces(
-    std::unique_ptr<RenderContext> ctx);
+    std::unique_ptr<RenderContext> ctx, const std::vector<std::string>& arguments = {});
 
   /**
    * @brief Create and initialize the Roo runtime, loading the provided
