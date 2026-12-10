@@ -504,6 +504,12 @@ namespace Pixils::Script
   NATIVE_SUB_ADAPTER(EventAdapter,
                      (KeyboardEventAdapter, KeyboardEvent),
                      (key, held_keys, match));
+  NATIVE_SUB_ADAPTER(EventAdapter,
+                     (GamepadButtonEventAdapter, GamepadButtonEvent),
+                     (gamepad, button));
+  NATIVE_SUB_ADAPTER(EventAdapter,
+                     (GamepadAxisEventAdapter, GamepadAxisEvent),
+                     (gamepad, axis, value));
   NATIVE_ADAPTER(BindStateAdapter, Runtime::BindState);
 
   class UINamespace : public Roo::Namespace

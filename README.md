@@ -721,6 +721,42 @@ with standard map lookup.
 | `:mouse-held`         | Set of mouse buttons currently held                                                      |
 | `:view`               | The current view (see below)                                                             |
 
+**Gamepad input**
+
+Pixils recognizes SDL3-standard gamepads. Gamepad input is delivered as native
+Pixils events through a mode's `:on` map; it is not a `CustomEvent` and does
+not appear as persistent state in `ctx`.
+
+| Event key | Event properties |
+|-----------|------------------|
+| `:gamepad/button-down` | `:gamepad`, `:button` |
+| `:gamepad/button-up` | `:gamepad`, `:button` |
+| `:gamepad/axis-motion` | `:gamepad`, `:axis`, `:value` |
+
+Events start at the focused view, or the root view when nothing is focused,
+then bubble through ancestors. They support `pixils.ui/stop-propagation!` like
+other native input events.
+
+```roo
+(pixils/defmode game-mode
+  {:on {:gamepad/button-down
+        (fn [state event ctx]
+          (case (:button event)
+            :gamepad/south (assoc state :confirmed-by (:gamepad event))
+            state))
+        :gamepad/axis-motion
+        (fn [state event ctx]
+          (if (= (:axis event) :gamepad/left-x)
+            (assoc state :steering (:value event))
+            state))}})
+```
+
+`:gamepad` is a Pixils-owned, attachment-local identity such as
+`:gamepad/1`; it distinguishes simultaneous controllers without exposing an
+SDL device identifier or assigning a player. Button and axis names use the
+standardized gamepad layout: for example `:gamepad/south`,
+`:gamepad/dpad-left`, `:gamepad/left-x`, and `:gamepad/right-trigger`.
+
 **`ctx :view`**
 
 The `:view` key gives access to the current component's live view instance.

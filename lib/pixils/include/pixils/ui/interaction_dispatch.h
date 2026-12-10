@@ -35,6 +35,12 @@ namespace Pixils::UI
                                 Pixils::Runtime::HookArguments& hook_args,
                                 Roo::Runtime& runtime);
 
+  void dispatch_gamepad_events(const std::shared_ptr<Pixils::Runtime::View>& root,
+                               FocusState& focus_state,
+                               FrameEvents& events,
+                               Pixils::Runtime::HookArguments& hook_args,
+                               Roo::Runtime& runtime);
+
   bool dispatch_interactions(const std::shared_ptr<Pixils::Runtime::View>& root,
                              MouseState& mouse_state,
                              FocusState& focus_state,

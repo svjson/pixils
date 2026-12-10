@@ -15,6 +15,7 @@
 #include <pixils/sdl_render.h>
 
 #include <SDL3/SDL_blendmode.h>
+#include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_pixels.h>
 #include <SDL3/SDL_render.h>
@@ -23,12 +24,12 @@
 #include <algorithm>
 #include <chrono>
 #include <iostream>
+#include <memory>
 #include <roo/host/object.h>
 #include <roo/runtime.h>
 #include <roo/runtime/dict.h>
 #include <roo/runtime/seq.h>
 #include <roo/runtime/value.h>
-#include <memory>
 #include <sstream>
 #include <vector>
 
@@ -81,9 +82,7 @@ namespace Pixils
   {
   }
 
-  Client::Client(Roo::Runtime& roo_runtime,
-                 RenderContext& ctx,
-                 Runtime::Mode& root_mode)
+  Client::Client(Roo::Runtime& roo_runtime, RenderContext& ctx, Runtime::Mode& root_mode)
     : Client(roo_runtime, ctx, false)
   {
     session.push_mode(root_mode.name, Roo::Constant::NIL);
@@ -91,6 +90,10 @@ namespace Pixils
 
   Client::~Client()
   {
+    for (auto& [_, gamepad] : gamepads)
+    {
+      if (gamepad.handle) SDL_CloseGamepad(gamepad.handle);
+    }
     for (auto& [_, cursor] : cursor_cache)
     {
       if (cursor) SDL_DestroyCursor(cursor);
@@ -155,6 +158,21 @@ namespace Pixils
           break;
         case SDL_EVENT_KEY_UP:
           handle_keyup(event.key);
+          break;
+        case SDL_EVENT_GAMEPAD_ADDED:
+          add_gamepad(event.gdevice.which);
+          break;
+        case SDL_EVENT_GAMEPAD_REMOVED:
+          remove_gamepad(event.gdevice.which);
+          break;
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+          events.do_gamepad_button_down(gamepad_source(event.gbutton.which), event.gbutton);
+          break;
+        case SDL_EVENT_GAMEPAD_BUTTON_UP:
+          events.do_gamepad_button_up(gamepad_source(event.gbutton.which), event.gbutton);
+          break;
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+          events.do_gamepad_axis_motion(gamepad_source(event.gaxis.which), event.gaxis);
           break;
         case SDL_EVENT_MOUSE_MOTION:
         {
@@ -280,10 +298,9 @@ namespace Pixils
 
     std::vector<std::string> lines;
     lines.push_back(fixed_line("FPS", last_frame_rate, 1));
-    lines.push_back(std::string("Limit ") +
-                    (program->target_frame_rate > 0
-                       ? std::to_string(program->target_frame_rate)
-                       : std::string("-")));
+    lines.push_back(std::string("Limit ") + (program->target_frame_rate > 0
+                                               ? std::to_string(program->target_frame_rate)
+                                               : std::string("-")));
     lines.push_back("Frame " + std::to_string(last_frame_time_ms) + " ms");
     lines.push_back(fixed_line("Update", last_update_time_ms, 2) + " ms");
     lines.push_back(fixed_line("Render", last_render_time_ms, 2) + " ms");
@@ -304,11 +321,11 @@ namespace Pixils
     const int padding = 6;
     const int line_gap = 2;
     int width = content_width + padding * 2;
-    SDL_Rect bounds = {std::max(8, ctx.window_rect.w - width - 8),
-                       8,
-                       width,
-                       content_height +
-                         static_cast<int>(lines.size() - 1) * line_gap + padding * 2};
+    SDL_Rect bounds = {
+      std::max(8, ctx.window_rect.w - width - 8),
+      8,
+      width,
+      content_height + static_cast<int>(lines.size() - 1) * line_gap + padding * 2};
 
     SDL_SetRenderDrawBlendMode(ctx.renderer, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(ctx.renderer, 0x00, 0x00, 0x00, 0xa8);
@@ -466,7 +483,10 @@ namespace Pixils
     }
 
     SDL_SetSurfaceBlendMode(formatted_source, SDL_BLENDMODE_NONE);
-    if (!SDL_BlitSurfaceScaled(formatted_source, &source_rect, final_surface, &target_rect,
+    if (!SDL_BlitSurfaceScaled(formatted_source,
+                               &source_rect,
+                               final_surface,
+                               &target_rect,
                                SDL_SCALEMODE_NEAREST))
     {
       SDL_DestroySurface(formatted_source);
@@ -580,12 +600,11 @@ namespace Pixils
                      static_cast<float>(source_rect.y),
                      static_cast<float>(source_rect.w),
                      static_cast<float>(source_rect.h)};
-    SDL_FRect dest{static_cast<float>(snapped.round_x() -
-                                      (cursor->hotspot.round_x() * scale)),
-                   static_cast<float>(snapped.round_y() -
-                                      (cursor->hotspot.round_y() * scale)),
-                   static_cast<float>(source_rect.w * scale),
-                   static_cast<float>(source_rect.h * scale)};
+    SDL_FRect dest{
+      static_cast<float>(snapped.round_x() - (cursor->hotspot.round_x() * scale)),
+      static_cast<float>(snapped.round_y() - (cursor->hotspot.round_y() * scale)),
+      static_cast<float>(source_rect.w * scale),
+      static_cast<float>(source_rect.h * scale)};
 
     ctx.set_render_target(ctx.buffer_texture);
     SDL_RenderTexture(ctx.renderer, texture, source_ptr ? &source : nullptr, &dest);
@@ -642,5 +661,31 @@ namespace Pixils
   {
 
     events.do_key_up(key_event);
+  }
+
+  void Client::add_gamepad(SDL_JoystickID instance_id)
+  {
+    if (gamepads.contains(instance_id)) return;
+    gamepads.emplace(instance_id,
+                     GamepadConnection{SDL_OpenGamepad(instance_id), Roo::Constant::NIL});
+  }
+
+  void Client::remove_gamepad(SDL_JoystickID instance_id)
+  {
+    auto it = gamepads.find(instance_id);
+    if (it == gamepads.end()) return;
+    if (it->second.handle) SDL_CloseGamepad(it->second.handle);
+    gamepads.erase(it);
+  }
+
+  Roo::sptr_val Client::gamepad_source(SDL_JoystickID instance_id)
+  {
+    add_gamepad(instance_id);
+    auto& gamepad = gamepads.at(instance_id);
+    if (gamepad.source->type == Roo::Value::Type::NIL)
+    {
+      gamepad.source = Roo::keyword("gamepad/" + std::to_string(next_gamepad_source++));
+    }
+    return gamepad.source;
   }
 } // namespace Pixils

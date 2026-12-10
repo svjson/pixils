@@ -8,9 +8,10 @@
 #include <pixils/runtime/session.h>
 #include <pixils/ui/style.h>
 
+#include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_mouse.h>
-#include <roo/runtime/value.h>
 #include <map>
+#include <roo/runtime/value.h>
 #include <stddef.h>
 #include <string>
 
@@ -37,6 +38,12 @@ namespace Pixils
 
   class Client
   {
+    struct GamepadConnection
+    {
+      SDL_Gamepad* handle = nullptr;
+      Roo::sptr_val source = Roo::Constant::NIL;
+    };
+
     Roo::Runtime& roo;
     RenderContext& ctx;
     FrameEvents events;
@@ -55,6 +62,8 @@ namespace Pixils
     std::map<UI::SystemCursor, SDL_Cursor*> cursor_cache;
     std::map<std::string, SDL_Cursor*> image_cursor_cache;
     std::optional<UI::CursorSpec> active_cursor = std::nullopt;
+    std::map<SDL_JoystickID, GamepadConnection> gamepads;
+    size_t next_gamepad_source = 1;
 
    public:
     Client(Roo::Runtime& roo_runtime, RenderContext& ctx);
@@ -72,6 +81,9 @@ namespace Pixils
 
     void handle_keydown(SDL_KeyboardEvent& event);
     void handle_keyup(SDL_KeyboardEvent& event);
+    void add_gamepad(SDL_JoystickID instance_id);
+    void remove_gamepad(SDL_JoystickID instance_id);
+    Roo::sptr_val gamepad_source(SDL_JoystickID instance_id);
     void update_cursor();
     SDL_Cursor* system_cursor(UI::SystemCursor cursor);
     SDL_Cursor* image_cursor(const UI::ImageCursor& cursor);

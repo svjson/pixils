@@ -867,6 +867,46 @@ namespace Pixils::Script
     return get_self_object().match;
   }
 
+  NATIVE_SUB_ADAPTER_IMPL(EventAdapter,
+                          Event,
+                          (GamepadButtonEventAdapter, GamepadButtonEvent),
+                          &HostType::GAMEPAD_BUTTON_EVENT,
+                          (gamepad),
+                          (button))
+
+  NOBJ_PROP_GET(GamepadButtonEventAdapter, gamepad)
+  {
+    return get_self_object().gamepad;
+  }
+
+  NOBJ_PROP_GET(GamepadButtonEventAdapter, button)
+  {
+    return get_self_object().button;
+  }
+
+  NATIVE_SUB_ADAPTER_IMPL(EventAdapter,
+                          Event,
+                          (GamepadAxisEventAdapter, GamepadAxisEvent),
+                          &HostType::GAMEPAD_AXIS_EVENT,
+                          (gamepad),
+                          (axis),
+                          (value))
+
+  NOBJ_PROP_GET(GamepadAxisEventAdapter, gamepad)
+  {
+    return get_self_object().gamepad;
+  }
+
+  NOBJ_PROP_GET(GamepadAxisEventAdapter, axis)
+  {
+    return get_self_object().axis;
+  }
+
+  NOBJ_PROP_GET(GamepadAxisEventAdapter, value)
+  {
+    return Roo::number(get_self_object().value);
+  }
+
   UINamespace::UINamespace()
     : Roo::Namespace(std::string(NS__PIXILS__UI))
   {

@@ -36,7 +36,7 @@ namespace Pixils
       }
       else
       {
-        SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_AUDIO);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD);
       }
     }
     sdl_initialized = false;
@@ -51,7 +51,7 @@ namespace Pixils
   {
     auto session = std::unique_ptr<SDLSession>(new SDLSession(lifetime));
 
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO))
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
     {
       std::cerr << "Could not initialize media." << std::endl;
       std::cerr << SDL_GetError() << std::endl;

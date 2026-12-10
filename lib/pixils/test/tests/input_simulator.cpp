@@ -75,6 +75,31 @@ void InputSimulator::key_up(SDL_Keycode key)
   _events.do_key_up(key_event);
 }
 
+void InputSimulator::gamepad_button_down(const std::string& gamepad,
+                                         SDL_GamepadButton button)
+{
+  SDL_GamepadButtonEvent event{};
+  event.button = static_cast<Uint8>(button);
+  _events.do_gamepad_button_down(Roo::keyword(gamepad), event);
+}
+
+void InputSimulator::gamepad_button_up(const std::string& gamepad, SDL_GamepadButton button)
+{
+  SDL_GamepadButtonEvent event{};
+  event.button = static_cast<Uint8>(button);
+  _events.do_gamepad_button_up(Roo::keyword(gamepad), event);
+}
+
+void InputSimulator::gamepad_axis_motion(const std::string& gamepad,
+                                         SDL_GamepadAxis axis,
+                                         Sint16 value)
+{
+  SDL_GamepadAxisEvent event{};
+  event.axis = static_cast<Uint8>(axis);
+  event.value = value;
+  _events.do_gamepad_axis_motion(Roo::keyword(gamepad), event);
+}
+
 void InputSimulator::clear_transients()
 {
   _events.clear_transients();

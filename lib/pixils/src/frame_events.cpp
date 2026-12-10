@@ -4,9 +4,11 @@
 #include <pixils/keyboard.h>
 
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_mouse.h>
 #include <algorithm>
 #include <roo/runtime/seq.h>
+#include <utility>
 
 namespace Pixils
 {
@@ -25,6 +27,99 @@ namespace Pixils
       default:
         return Roo::Constant::NIL;
       }
+    }
+
+    Roo::sptr_val gamepad_button_keyword(Uint8 button)
+    {
+      switch (static_cast<SDL_GamepadButton>(button))
+      {
+      case SDL_GAMEPAD_BUTTON_SOUTH:
+        return Roo::keyword("gamepad/south");
+      case SDL_GAMEPAD_BUTTON_EAST:
+        return Roo::keyword("gamepad/east");
+      case SDL_GAMEPAD_BUTTON_WEST:
+        return Roo::keyword("gamepad/west");
+      case SDL_GAMEPAD_BUTTON_NORTH:
+        return Roo::keyword("gamepad/north");
+      case SDL_GAMEPAD_BUTTON_BACK:
+        return Roo::keyword("gamepad/back");
+      case SDL_GAMEPAD_BUTTON_GUIDE:
+        return Roo::keyword("gamepad/guide");
+      case SDL_GAMEPAD_BUTTON_START:
+        return Roo::keyword("gamepad/start");
+      case SDL_GAMEPAD_BUTTON_LEFT_STICK:
+        return Roo::keyword("gamepad/left-stick");
+      case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
+        return Roo::keyword("gamepad/right-stick");
+      case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
+        return Roo::keyword("gamepad/left-shoulder");
+      case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
+        return Roo::keyword("gamepad/right-shoulder");
+      case SDL_GAMEPAD_BUTTON_DPAD_UP:
+        return Roo::keyword("gamepad/dpad-up");
+      case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
+        return Roo::keyword("gamepad/dpad-down");
+      case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
+        return Roo::keyword("gamepad/dpad-left");
+      case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+        return Roo::keyword("gamepad/dpad-right");
+      case SDL_GAMEPAD_BUTTON_MISC1:
+        return Roo::keyword("gamepad/misc-1");
+      case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1:
+        return Roo::keyword("gamepad/right-paddle-1");
+      case SDL_GAMEPAD_BUTTON_LEFT_PADDLE1:
+        return Roo::keyword("gamepad/left-paddle-1");
+      case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2:
+        return Roo::keyword("gamepad/right-paddle-2");
+      case SDL_GAMEPAD_BUTTON_LEFT_PADDLE2:
+        return Roo::keyword("gamepad/left-paddle-2");
+      case SDL_GAMEPAD_BUTTON_TOUCHPAD:
+        return Roo::keyword("gamepad/touchpad");
+      case SDL_GAMEPAD_BUTTON_MISC2:
+        return Roo::keyword("gamepad/misc-2");
+      case SDL_GAMEPAD_BUTTON_MISC3:
+        return Roo::keyword("gamepad/misc-3");
+      case SDL_GAMEPAD_BUTTON_MISC4:
+        return Roo::keyword("gamepad/misc-4");
+      case SDL_GAMEPAD_BUTTON_MISC5:
+        return Roo::keyword("gamepad/misc-5");
+      case SDL_GAMEPAD_BUTTON_MISC6:
+        return Roo::keyword("gamepad/misc-6");
+      default:
+        return Roo::Constant::NIL;
+      }
+    }
+
+    Roo::sptr_val gamepad_axis_keyword(Uint8 axis)
+    {
+      switch (static_cast<SDL_GamepadAxis>(axis))
+      {
+      case SDL_GAMEPAD_AXIS_LEFTX:
+        return Roo::keyword("gamepad/left-x");
+      case SDL_GAMEPAD_AXIS_LEFTY:
+        return Roo::keyword("gamepad/left-y");
+      case SDL_GAMEPAD_AXIS_RIGHTX:
+        return Roo::keyword("gamepad/right-x");
+      case SDL_GAMEPAD_AXIS_RIGHTY:
+        return Roo::keyword("gamepad/right-y");
+      case SDL_GAMEPAD_AXIS_LEFT_TRIGGER:
+        return Roo::keyword("gamepad/left-trigger");
+      case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER:
+        return Roo::keyword("gamepad/right-trigger");
+      default:
+        return Roo::Constant::NIL;
+      }
+    }
+
+    float normalized_gamepad_axis(const SDL_GamepadAxisEvent& event)
+    {
+      if (event.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ||
+          event.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)
+      {
+        return static_cast<float>(event.value) / 32767.0f;
+      }
+      return event.value < 0 ? static_cast<float>(event.value) / 32768.0f
+                             : static_cast<float>(event.value) / 32767.0f;
     }
   } // namespace
 
@@ -51,6 +146,7 @@ namespace Pixils
     mouse_button_down_clicks = 1;
     mouse_button_up_clicks = 1;
     mouse_moved = false;
+    gamepad_transitions.clear();
   }
 
   void FrameEvents::set_mouse_position(int x, int y)
@@ -98,6 +194,36 @@ namespace Pixils
     }
 
     mouse_wheel = Script::PointAdapter::make_unique(event.x, event.y);
+  }
+
+  void FrameEvents::do_gamepad_button_down(const Roo::sptr_val& gamepad,
+                                           const SDL_GamepadButtonEvent& event)
+  {
+    auto button = gamepad_button_keyword(event.button);
+    if (*button == *Roo::Constant::NIL) return;
+    gamepad_transitions.push_back({GamepadTransition::Kind::BUTTON_DOWN, gamepad, button});
+  }
+
+  void FrameEvents::do_gamepad_button_up(const Roo::sptr_val& gamepad,
+                                         const SDL_GamepadButtonEvent& event)
+  {
+    auto button = gamepad_button_keyword(event.button);
+    if (*button == *Roo::Constant::NIL) return;
+    gamepad_transitions.push_back({GamepadTransition::Kind::BUTTON_UP, gamepad, button});
+  }
+
+  void FrameEvents::do_gamepad_axis_motion(const Roo::sptr_val& gamepad,
+                                           const SDL_GamepadAxisEvent& event)
+  {
+    auto axis = gamepad_axis_keyword(event.axis);
+    if (*axis == *Roo::Constant::NIL) return;
+    gamepad_transitions.push_back(
+      {GamepadTransition::Kind::AXIS_MOTION, gamepad, axis, normalized_gamepad_axis(event)});
+  }
+
+  std::vector<GamepadTransition> FrameEvents::take_gamepad_transitions()
+  {
+    return std::exchange(gamepad_transitions, {});
   }
 
   void FrameEvents::do_key_down(const SDL_KeyboardEvent& event)

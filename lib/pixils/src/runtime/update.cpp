@@ -12,11 +12,11 @@
 
 #include <algorithm>
 #include <optional>
-#include <utility>
 #include <roo/runtime.h>
 #include <roo/runtime/dict.h>
 #include <roo/runtime/seq.h>
 #include <roo/runtime/value.h>
+#include <utility>
 
 namespace Pixils::Runtime
 {
@@ -355,6 +355,11 @@ namespace Pixils::Runtime
                                            *hook_args.events,
                                            hook_args,
                                            roo_runtime);
+      Pixils::UI::dispatch_gamepad_events(active_mode,
+                                          focus_state,
+                                          *hook_args.events,
+                                          hook_args,
+                                          roo_runtime);
     }
 
     /**
@@ -410,12 +415,11 @@ namespace Pixils::Runtime
                                                 roo_runtime);
         mode_stack.update_state(scoped_target->owner_root->state,
                                 scoped_target->mode_offset);
-        auto frame = std::find_if(update_plan.frames.begin(),
-                                  update_plan.frames.end(),
-                                  [&](const UpdateFrame& candidate)
-                                  {
-                                    return candidate.owner_root == scoped_target->owner_root;
-                                  });
+        auto frame =
+          std::find_if(update_plan.frames.begin(),
+                       update_plan.frames.end(),
+                       [&](const UpdateFrame& candidate)
+                       { return candidate.owner_root == scoped_target->owner_root; });
         if (frame != update_plan.frames.end())
         {
           relay_events(*this,

@@ -2,6 +2,7 @@
 #include "session_fixture.h"
 #include <pixils/ui/style.h>
 
+#include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
 #include <gtest/gtest.h>
@@ -9,6 +10,118 @@
 #include <roo/runtime/value.h>
 
 using EventRoutingTest = SessionFixture;
+
+TEST_F(EventRoutingTest, gamepad_events_dispatch_through_on_handlers_in_arrival_order)
+{
+  runtime.eval(R"(
+    (pixils/defmode gamepad-mode
+      {:init (fn [state ctx] {:events []})
+       :on {:gamepad/button-down
+            (fn [state event ctx]
+              (assoc state :events (append (:events state) [(:gamepad event) (:button event)])))
+            :gamepad/axis-motion
+            (fn [state event ctx]
+              (assoc state :events (append (:events state)
+                                         [(:gamepad event) (:axis event) (:value event)])))
+            :gamepad/button-up
+            (fn [state event ctx]
+              (assoc state :events (append (:events state) [(:gamepad event) (:button event)])))}})
+  )");
+  session.push_mode("gamepad-mode", Roo::Constant::NIL);
+
+  input().gamepad_button_down("gamepad/1", SDL_GAMEPAD_BUTTON_SOUTH);
+  input().gamepad_axis_motion("gamepad/2", SDL_GAMEPAD_AXIS_LEFTX, 32767);
+  input().gamepad_button_up("gamepad/1", SDL_GAMEPAD_BUTTON_SOUTH);
+
+  session.update_mode();
+
+  EXPECT_EQ(session.active_mode->state->to_string(),
+            "{:events [[:gamepad/1 :gamepad/south] "
+            "[:gamepad/2 :gamepad/left-x 1] "
+            "[:gamepad/1 :gamepad/south]]}");
+}
+
+TEST_F(EventRoutingTest, gamepad_events_start_at_focused_view_and_bubble_through_on_handlers)
+{
+  runtime.eval(R"(
+    (pixils/defmode child-mode
+      {:focusable true
+       :init (fn [state ctx] {:buttons 0})
+       :on {:gamepad/button-down
+            (fn [state event ctx] (update state :buttons inc))}})
+    (pixils/defmode root-mode
+      {:init (fn [state ctx] {:child {:buttons 0} :buttons 0})
+       :on {:gamepad/button-down
+            (fn [state event ctx] (update state :buttons inc))}
+       :children [{:mode 'child-mode
+                   :id "child"
+                   :state (pixils.ui/bind-state :child)}]})
+  )");
+  session.push_mode("root-mode", Roo::Constant::NIL);
+  session.active_mode->bounds = {0, 0, 200, 200};
+  session.active_mode->children[0]->bounds = {20, 20, 100, 100};
+
+  input().mouse_down({50, 50});
+  session.update_mode();
+  input().clear_transients();
+
+  input().gamepad_button_down("gamepad/1", SDL_GAMEPAD_BUTTON_SOUTH);
+  session.update_mode();
+
+  EXPECT_EQ(session.active_mode->state->to_string(), "{:child {:buttons 1} :buttons 1}");
+  ASSERT_EQ(session.active_mode->children.size(), 1u);
+  EXPECT_EQ(session.active_mode->children[0]->state->to_string(), "{:buttons 1}");
+}
+
+TEST_F(EventRoutingTest, gamepad_events_fall_back_to_root_and_are_consumed_once)
+{
+  runtime.eval(R"(
+    (pixils/defmode gamepad-mode
+      {:init (fn [state ctx] {:buttons 0})
+       :on {:gamepad/button-down
+            (fn [state event ctx] (update state :buttons inc))}})
+  )");
+  session.push_mode("gamepad-mode", Roo::Constant::NIL);
+
+  input().gamepad_button_down("gamepad/1", SDL_GAMEPAD_BUTTON_SOUTH);
+  session.update_mode();
+  session.update_mode();
+
+  EXPECT_EQ(session.active_mode->state->to_string(), "{:buttons 1}");
+}
+
+TEST_F(EventRoutingTest, gamepad_event_stop_propagation_prevents_parent_on_handler)
+{
+  runtime.eval(R"(
+    (pixils/defmode child-mode
+      {:focusable true
+       :init (fn [state ctx] {:buttons 0})
+       :on {:gamepad/button-down
+            (fn [state event ctx]
+              (do
+                (pixils.ui/stop-propagation! event)
+                (update state :buttons inc)))}})
+    (pixils/defmode root-mode
+      {:init (fn [state ctx] {:child {:buttons 0} :buttons 0})
+       :on {:gamepad/button-down
+            (fn [state event ctx] (update state :buttons inc))}
+       :children [{:mode 'child-mode
+                   :id "child"
+                   :state (pixils.ui/bind-state :child)}]})
+  )");
+  session.push_mode("root-mode", Roo::Constant::NIL);
+  session.active_mode->bounds = {0, 0, 200, 200};
+  session.active_mode->children[0]->bounds = {20, 20, 100, 100};
+
+  input().mouse_down({50, 50});
+  session.update_mode();
+  input().clear_transients();
+
+  input().gamepad_button_down("gamepad/1", SDL_GAMEPAD_BUTTON_SOUTH);
+  session.update_mode();
+
+  EXPECT_EQ(session.active_mode->state->to_string(), "{:child {:buttons 1} :buttons 0}");
+}
 
 TEST_F(EventRoutingTest, on_click_fires_when_mouse_down_and_up_on_same_view)
 {
@@ -354,8 +467,7 @@ TEST_F(EventRoutingTest, on_mouse_wheel_does_not_fire_mouse_motion)
   input().mouse_wheel({50, 50}, 0.0f, 1.0f);
   update_cycle();
 
-  EXPECT_EQ(session.active_mode->state->to_string(),
-            "{:wheel-count 1 :motion-count 0}");
+  EXPECT_EQ(session.active_mode->state->to_string(), "{:wheel-count 1 :motion-count 0}");
 }
 
 TEST_F(EventRoutingTest, mouse_motion_bubbles_emitted_events_in_the_same_update)

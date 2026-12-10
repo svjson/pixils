@@ -791,6 +791,31 @@ namespace Pixils::UI
       bubble_emitted_events_from_chain(chain, hook_args, rt);
     }
 
+    void bubble_on_handler(const std::vector<std::shared_ptr<Runtime::View>>& chain,
+                           const std::string& event_key,
+                           const Roo::sptr_val& event_ref,
+                           Event& event,
+                           Runtime::HookArguments& hook_args,
+                           Roo::Runtime& rt)
+    {
+      for (size_t i = 0; i < chain.size(); i++)
+      {
+        auto& view = chain[i];
+        auto handler = view->definition->event_handlers.find(event_key);
+        if (!event.propagation_stopped && !view_disabled(view) &&
+            handler != view->definition->event_handlers.end())
+        {
+          fire_hook_on_view(view, handler->second, event_ref, hook_args, rt);
+        }
+
+        if (i + 1 < chain.size())
+        {
+          merge_child_state_into_parent(view, chain[i + 1], rt);
+        }
+      }
+      bubble_emitted_events_from_chain(chain, hook_args, rt);
+    }
+
     void bubble_held_key_hook(const std::vector<std::shared_ptr<Runtime::View>>& chain,
                               const Roo::sptr_val& held_keys,
                               Runtime::HookArguments& hook_args,
@@ -1510,6 +1535,59 @@ namespace Pixils::UI
                            event,
                            hook_args,
                            runtime);
+    }
+  }
+
+  void dispatch_gamepad_events(const std::shared_ptr<Runtime::View>& root,
+                               FocusState& focus_state,
+                               FrameEvents& events,
+                               Runtime::HookArguments& hook_args,
+                               Roo::Runtime& runtime)
+  {
+    auto transitions = events.take_gamepad_transitions();
+    if (transitions.empty()) return;
+
+    sync_focus_state_impl(root, focus_state);
+    auto chain = keyboard_target_chain(root, focus_state);
+    if (chain.empty()) return;
+
+    for (const auto& transition : transitions)
+    {
+      switch (transition.kind)
+      {
+      case GamepadTransition::Kind::BUTTON_DOWN:
+      case GamepadTransition::Kind::BUTTON_UP:
+      {
+        GamepadButtonEvent event;
+        event.gamepad = transition.gamepad;
+        event.button = transition.control;
+        auto event_ref = Script::GamepadButtonEventAdapter::make_ref(event);
+        bubble_on_handler(chain,
+                          transition.kind == GamepadTransition::Kind::BUTTON_DOWN
+                            ? Roo::keyword("gamepad/button-down")->str()
+                            : Roo::keyword("gamepad/button-up")->str(),
+                          event_ref,
+                          event,
+                          hook_args,
+                          runtime);
+        break;
+      }
+      case GamepadTransition::Kind::AXIS_MOTION:
+      {
+        GamepadAxisEvent event;
+        event.gamepad = transition.gamepad;
+        event.axis = transition.control;
+        event.value = transition.value;
+        auto event_ref = Script::GamepadAxisEventAdapter::make_ref(event);
+        bubble_on_handler(chain,
+                          Roo::keyword("gamepad/axis-motion")->str(),
+                          event_ref,
+                          event,
+                          hook_args,
+                          runtime);
+        break;
+      }
+      }
     }
   }
 

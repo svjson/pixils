@@ -94,6 +94,21 @@ namespace Pixils
     Roo::sptr_val match = Roo::Constant::NIL;
   };
 
+  /** A standardized gamepad button transition delivered to the focused view chain. */
+  struct GamepadButtonEvent : Event
+  {
+    Roo::sptr_val gamepad = Roo::Constant::NIL;
+    Roo::sptr_val button = Roo::Constant::NIL;
+  };
+
+  /** A standardized gamepad axis transition delivered to the focused view chain. */
+  struct GamepadAxisEvent : Event
+  {
+    Roo::sptr_val gamepad = Roo::Constant::NIL;
+    Roo::sptr_val axis = Roo::Constant::NIL;
+    float value = 0.0f;
+  };
+
 } // namespace Pixils
 
 #endif /* PIXILS__UI__EVENT_H */

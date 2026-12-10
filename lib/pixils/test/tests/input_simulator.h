@@ -3,8 +3,10 @@
 
 #include <pixils/frame_events.h>
 
+#include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_mouse.h>
+#include <string>
 #include <utility>
 
 class InputSimulator
@@ -24,6 +26,9 @@ class InputSimulator
   void mouse_wheel(Coord position, float x, float y);
   void key_down(SDL_Keycode key);
   void key_up(SDL_Keycode key);
+  void gamepad_button_down(const std::string& gamepad, SDL_GamepadButton button);
+  void gamepad_button_up(const std::string& gamepad, SDL_GamepadButton button);
+  void gamepad_axis_motion(const std::string& gamepad, SDL_GamepadAxis axis, Sint16 value);
 
   /**
    * Clear per-frame transient events while preserving held buttons/keys.
