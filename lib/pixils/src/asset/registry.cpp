@@ -3,6 +3,7 @@
 #include <pixils/asset/loader.h>
 #include <pixils/asset/registry.h>
 #include <pixils/runtime/mode.h>
+#include <pixils/sdl_render.h>
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_pixels.h>
@@ -131,6 +132,44 @@ namespace Pixils::Asset
       return texture;
     }
 
+    bool refresh_alpha_mask(RenderContext& rc, SDL_Texture* source, SDL_Texture* mask)
+    {
+      Uint8 red = 0xff, green = 0xff, blue = 0xff, alpha = 0xff;
+      SDL_BlendMode draw_blend = SDL_BLENDMODE_NONE;
+      if (!SDL_GetRenderDrawColor(rc.renderer, &red, &green, &blue, &alpha) ||
+          !SDL_GetRenderDrawBlendMode(rc.renderer, &draw_blend))
+      {
+        return false;
+      }
+
+      const SDL_Color draw_color{red, green, blue, alpha};
+      SDL_Texture* previous_target = rc.current_render_target;
+      if (!SDL_SetRenderTarget(rc.renderer, mask)) return false;
+      rc.current_render_target = mask;
+
+      SDL_SetTextureBlendMode(source, SDL_BLENDMODE_NONE);
+      SDL_SetTextureColorMod(source, 0xff, 0xff, 0xff);
+      SDL_SetTextureAlphaMod(source, 0xff);
+      bool copied = SDL_RenderTexture(rc.renderer, source, nullptr, nullptr);
+      SDL_SetTextureBlendMode(source, SDL_BLENDMODE_BLEND);
+
+      bool whitened = false;
+      if (copied && SDL_SetRenderDrawColor(rc.renderer, 0xff, 0xff, 0xff, 0xff) &&
+          SDL_SetRenderDrawBlendMode(rc.renderer, SDL_BLENDMODE_ADD))
+      {
+        whitened = SDL_RenderFillRect(rc.renderer, nullptr);
+      }
+
+      SDL_SetRenderDrawBlendMode(rc.renderer, draw_blend);
+      SDL_SetRenderDrawColor(rc.renderer,
+                             draw_color.r,
+                             draw_color.g,
+                             draw_color.b,
+                             draw_color.a);
+      rc.set_render_target(previous_target);
+      return copied && whitened;
+    }
+
     void destroy_image_asset(Bundle& bundle, const std::string& asset_id)
     {
       auto image = bundle.images.find(asset_id);
@@ -152,6 +191,13 @@ namespace Pixils::Asset
       {
         if (tint_mask->second) SDL_DestroyTexture(tint_mask->second);
         bundle.tint_masks.erase(tint_mask);
+      }
+
+      auto alpha_mask = bundle.alpha_masks.find(asset_id);
+      if (alpha_mask != bundle.alpha_masks.end())
+      {
+        if (alpha_mask->second.texture) SDL_DestroyTexture(alpha_mask->second.texture);
+        bundle.alpha_masks.erase(alpha_mask);
       }
     }
 
@@ -208,6 +254,11 @@ namespace Pixils::Asset
       for (auto& [__, texture] : bundle.tint_masks)
       {
         if (texture) SDL_DestroyTexture(texture);
+      }
+
+      for (auto& [__, mask] : bundle.alpha_masks)
+      {
+        if (mask.texture) SDL_DestroyTexture(mask.texture);
       }
 
       for (auto& [__, sound] : bundle.sounds)
@@ -437,6 +488,12 @@ namespace Pixils::Asset
       record->second.bundle.tint_masks.erase(tint_mask);
     }
 
+    auto alpha_mask = record->second.bundle.alpha_masks.find(resource_id);
+    if (alpha_mask != record->second.bundle.alpha_masks.end())
+    {
+      alpha_mask->second.dirty = true;
+    }
+
     return {.texture = image->second, .readback = generated_image->second.readback};
   }
 
@@ -557,7 +614,12 @@ namespace Pixils::Asset
       return;
     }
 
-    record->second.bundle = this->loader.load_bundle_assets(deps);
+    Bundle replacement = this->loader.load_bundle_assets(deps);
+    for (auto& [__, mask] : record->second.bundle.alpha_masks)
+    {
+      if (mask.texture) SDL_DestroyTexture(mask.texture);
+    }
+    record->second.bundle = std::move(replacement);
     record->second.loaded = true;
   }
 
@@ -615,6 +677,51 @@ namespace Pixils::Asset
     SDL_Texture* tint_mask = create_tint_mask_texture(loader, source->second);
     bundle.tint_masks.emplace(asset_id, tint_mask);
     return tint_mask;
+  }
+
+  SDL_Texture* Registry::get_alpha_mask(RenderContext& rc,
+                                        const std::string& bundle_id,
+                                        const std::string& asset_id)
+  {
+    SDL_Texture* source = get_image(bundle_id, asset_id);
+    if (!source) return nullptr;
+
+    Bundle& bundle = bundles.at(bundle_id).bundle;
+    auto [mask, inserted] = bundle.alpha_masks.try_emplace(asset_id);
+    if (inserted)
+    {
+      int width = 0, height = 0;
+      if (!get_texture_size(source, &width, &height) || width <= 0 || height <= 0)
+      {
+        bundle.alpha_masks.erase(mask);
+        throw std::runtime_error("Cannot determine image alpha mask size: " + bundle_id +
+                                 "/" + asset_id);
+      }
+
+      mask->second.texture = create_texture_nearest(rc.renderer,
+                                                    SDL_PIXELFORMAT_RGBA8888,
+                                                    SDL_TEXTUREACCESS_TARGET,
+                                                    width,
+                                                    height);
+      if (!mask->second.texture)
+      {
+        bundle.alpha_masks.erase(mask);
+        throw std::runtime_error("Cannot create image alpha mask: " + bundle_id + "/" +
+                                 asset_id);
+      }
+      SDL_SetTextureBlendMode(mask->second.texture, SDL_BLENDMODE_BLEND);
+    }
+
+    if (mask->second.dirty)
+    {
+      if (!refresh_alpha_mask(rc, source, mask->second.texture))
+      {
+        throw std::runtime_error("Cannot refresh image alpha mask: " + bundle_id + "/" +
+                                 asset_id);
+      }
+      mask->second.dirty = false;
+    }
+    return mask->second.texture;
   }
 
   MIX_Audio* Registry::get_sound(const std::string& bundle_id, const std::string& asset_id)

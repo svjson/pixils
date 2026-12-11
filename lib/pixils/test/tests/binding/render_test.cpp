@@ -1263,6 +1263,80 @@ TEST_F(RenderTest, image_accepts_opacity)
   EXPECT_EQ(ops[0].rendered_rect.y, 18);
 }
 
+TEST_F(RenderTest, image_mask_color_reuses_one_mask_for_different_colors)
+{
+  SDL3Mock::prepared_surfaces["./ship.png"] = {16, 8};
+  runtime.eval("(pixils/defbundle sprites {:images {:ship \"ship.png\"}})");
+  SDL_Texture* source = render_ctx.asset_registry->get_image("sprites", "ship");
+  const size_t initial_textures = SDL3Mock::created_textures.size();
+
+  runtime.eval(R"(
+    (pixils.render/image!
+      :sprites/ship
+      {:pos {:x 2 :y 3}
+       :mask-color "#c8283c80"
+       :opacity 0.5})
+  )");
+
+  SDL_Texture* mask = render_ctx.asset_registry->get_alpha_mask(render_ctx,
+                                                               "sprites",
+                                                               "ship");
+  ASSERT_NE(mask, nullptr);
+  EXPECT_NE(mask, source);
+  EXPECT_EQ(SDL3Mock::created_textures.size(), initial_textures + 1);
+  auto& ops = render_target()->render_ops;
+  ASSERT_EQ(ops.size(), 1u);
+  EXPECT_EQ(ops[0].rendered_texture, mask);
+  EXPECT_EQ(ops[0].texture_color_mod.r, 200);
+  EXPECT_EQ(ops[0].texture_color_mod.g, 40);
+  EXPECT_EQ(ops[0].texture_color_mod.b, 60);
+  EXPECT_EQ(ops[0].texture_color_mod.a, 64);
+
+  runtime.eval(R"(
+    (pixils.render/image!
+      :sprites/ship
+      {:pos {:x 20 :y 3}
+       :mask-color "#00ff00"})
+  )");
+
+  ASSERT_EQ(ops.size(), 2u);
+  EXPECT_EQ(ops[1].rendered_texture, mask);
+  EXPECT_EQ(ops[1].texture_color_mod.g, 255);
+  EXPECT_EQ(SDL3Mock::created_textures.size(), initial_textures + 1);
+  EXPECT_EQ(mask->render_ops.size(), 2u);
+}
+
+TEST_F(RenderTest, images_mask_color_uses_mask_for_rotated_and_batched_entries)
+{
+  SDL3Mock::prepared_surfaces["./tiles.png"] = {32, 16};
+  runtime.eval(R"(
+    (pixils/defbundle sprites {:images {:tiles "tiles.png"}})
+    (pixils.render/images!
+      :sprites/tiles
+      [{:pos {:x 1 :y 2}
+        :source {:x 0 :y 0 :w 8 :h 8}}
+       {:pos {:x 12 :y 2}
+        :source {:x 8 :y 0 :w 8 :h 8}
+        :mask-color "#ff0000"}
+       {:pos {:x 24 :y 2}
+        :source {:x 16 :y 0 :w 8 :h 8}
+        :rotation 1.5707963}]
+      {:mask-color "#0000ff"})
+  )");
+
+  SDL_Texture* mask = render_ctx.asset_registry->get_alpha_mask(render_ctx,
+                                                               "sprites",
+                                                               "tiles");
+  ASSERT_NE(mask, nullptr);
+  auto& ops = render_target()->render_ops;
+  ASSERT_EQ(ops.size(), 2u);
+  EXPECT_EQ(ops[0].rendered_texture, mask);
+  EXPECT_EQ(ops[0].type, RenderOpType::RENDER_GEOMETRY);
+  EXPECT_EQ(ops[1].rendered_texture, mask);
+  EXPECT_EQ(ops[1].type, RenderOpType::RENDER_COPY);
+  EXPECT_EQ(ops[1].texture_color_mod.b, 255);
+}
+
 TEST_F(RenderTest, image_accepts_erase_alpha_blend_mode)
 {
   SDL3Mock::prepared_surfaces["./ship.png"] = {16, 8};

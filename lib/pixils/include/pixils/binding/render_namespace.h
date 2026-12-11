@@ -84,6 +84,10 @@ namespace Pixils::Script
      * (pixils.render/image! :sprites/ship {:pos {:x 12 :y 18}})
      *
      * (pixils.render/image! :sprites/ship
+     *   {:pos {:x 12 :y 18}
+     *    :mask-color "#ff0000"})
+     *
+     * (pixils.render/image! :sprites/ship
      *   {:target {:x 12 :y 18 :w 32 :h 16}})
      *
      * (pixils.render/image! :terrain/water
@@ -116,6 +120,7 @@ namespace Pixils::Script
      * | :repeat-x?   | Repeat copies horizontally                                    |
      * | :repeat-y?   | Repeat copies vertically                                      |
      * | :opacity     | Alpha multiplier from 0.0 to 1.0                              |
+     * | :mask-color  | Draw the image's alpha shape in this color                    |
      * | :blend-mode  | :blend, :none, or :erase-alpha                                |
      * | :rotation    | Rotation in radians                                           |
      * | :flip-x?     | Flip each copy horizontally                                   |
@@ -139,6 +144,8 @@ namespace Pixils::Script
      * Entries accept the same placement keys as image!. Entries that can be
      * represented as simple textured quads are grouped internally; entries that
      * need behavior such as rotation or repetition fall back to the image! path.
+     * :mask-color may be set for all entries or overridden by an entry. Its
+     * alpha multiplies :opacity and the source image's alpha.
      *
      * @return number of entries rendered
      */

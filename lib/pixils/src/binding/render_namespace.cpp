@@ -62,6 +62,7 @@ namespace Pixils::Script
     SHKEY(TARGET, "target");
     SHKEY(FILL_STYLE_TYPE, "type");
     SHKEY(OPACITY, "opacity");
+    SHKEY(MASK_COLOR, "mask-color");
     SHKEY(BLEND_MODE, "blend-mode");
     SHKEY(FLIP_X, "flip-x?");
     SHKEY(FLIP_Y, "flip-y?");
@@ -132,6 +133,7 @@ namespace Pixils::Script
                dict_contains(value, std::get<std::string>(MapKey::SCALE->value)) ||
                dict_contains(value, std::get<std::string>(MapKey::SOURCE->value)) ||
                dict_contains(value, std::get<std::string>(MapKey::OPACITY->value)) ||
+               dict_contains(value, std::get<std::string>(MapKey::MASK_COLOR->value)) ||
                dict_contains(value, std::get<std::string>(MapKey::BLEND_MODE->value)) ||
                dict_contains(value, std::get<std::string>(MapKey::ROTATION->value)) ||
                dict_contains(value, std::get<std::string>(MapKey::FLIP_X->value)) ||
@@ -1833,6 +1835,7 @@ namespace Pixils::Script
                                                     {"clip-rect", &HostType::RECT},
                                                     {"scale", &Roo::Type::NUMBER},
                                                     {"opacity", &Roo::Type::NUMBER},
+                                                    {"mask-color", &HostType::COLOR},
                                                     {"blend-mode", &Roo::Type::KEYWORD},
                                                     {"rotation", &Roo::Type::NUMBER},
                                                     {"source", &HostType::RECT},
@@ -1860,6 +1863,7 @@ namespace Pixils::Script
         float rotation = 0.0f;
         SDL_FlipMode flip = SDL_FLIP_NONE;
         Uint8 alpha = 255;
+        std::optional<Color> mask_color = std::nullopt;
         SDL_BlendMode blend_mode = SDL_BLENDMODE_BLEND;
 
         bool geometry_supported() const
@@ -1874,6 +1878,7 @@ namespace Pixils::Script
                                                          SDL_Texture* texture,
                                                          const Roo::sptr_val& source,
                                                          Uint8 inherited_alpha,
+                                                         std::optional<Color> inherited_mask_color,
                                                          SDL_BlendMode inherited_blend_mode,
                                                          const std::string& context)
       {
@@ -1887,6 +1892,15 @@ namespace Pixils::Script
         bool repeat_x = opts.boolean(std::get<std::string>(MapKey::REPEAT_X->value), false);
         bool repeat_y = opts.boolean(std::get<std::string>(MapKey::REPEAT_Y->value), false);
         Uint8 alpha = image_opacity_alpha(opts, inherited_alpha);
+        std::optional<Color> mask_color =
+          opts.contains(std::get<std::string>(MapKey::MASK_COLOR->value))
+            ? opts.optional_obj<Color>(std::get<std::string>(MapKey::MASK_COLOR->value))
+            : inherited_mask_color;
+        if (mask_color)
+        {
+          alpha = static_cast<Uint8>(std::lround(static_cast<float>(alpha) *
+                                                 static_cast<float>(mask_color->a) / 255.0f));
+        }
         SDL_BlendMode blend_mode = render_blend_mode(opts, context, inherited_blend_mode);
         std::optional<SDL_Rect> source_rect = std::nullopt;
         if (auto source_value = opts.val(std::get<std::string>(MapKey::SOURCE->value));
@@ -1947,6 +1961,7 @@ namespace Pixils::Script
                              rotation,
                              flip,
                              alpha,
+                             mask_color,
                              blend_mode};
       }
 
@@ -1960,6 +1975,13 @@ namespace Pixils::Script
         if (spec.blend_mode != SDL_BLENDMODE_BLEND)
         {
           SDL_SetTextureBlendMode(texture, spec.blend_mode);
+        }
+        if (spec.mask_color)
+        {
+          SDL_SetTextureColorMod(texture,
+                                 spec.mask_color->r,
+                                 spec.mask_color->g,
+                                 spec.mask_color->b);
         }
         SDL_SetTextureAlphaMod(texture, spec.alpha);
         try
@@ -1977,6 +1999,7 @@ namespace Pixils::Script
         catch (...)
         {
           if (spec.alpha != 255) SDL_SetTextureAlphaMod(texture, 255);
+          if (spec.mask_color) SDL_SetTextureColorMod(texture, 255, 255, 255);
           if (spec.blend_mode != SDL_BLENDMODE_BLEND)
           {
             SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
@@ -1985,6 +2008,7 @@ namespace Pixils::Script
           throw;
         }
         if (spec.alpha != 255) SDL_SetTextureAlphaMod(texture, 255);
+        if (spec.mask_color) SDL_SetTextureColorMod(texture, 255, 255, 255);
         if (spec.blend_mode != SDL_BLENDMODE_BLEND)
         {
           SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
@@ -2045,7 +2069,11 @@ namespace Pixils::Script
         const float x2 = static_cast<float>(spec.dest.x + spec.dest.w);
         const float y2 = static_cast<float>(spec.dest.y + spec.dest.h);
         const int base = static_cast<int>(batch.xy.size() / 2);
-        const SDL_FColor color{1.0f, 1.0f, 1.0f, static_cast<float>(spec.alpha) / 255.0f};
+        const Color rgb = spec.mask_color.value_or(Color{255, 255, 255});
+        const SDL_FColor color{static_cast<float>(rgb.r) / 255.0f,
+                               static_cast<float>(rgb.g) / 255.0f,
+                               static_cast<float>(rgb.b) / 255.0f,
+                               static_cast<float>(spec.alpha) / 255.0f};
 
         batch.xy.insert(batch.xy.end(), {x1, y1, x2, y1, x2, y2, x1, y2});
         batch.uv.insert(batch.uv.end(), {u1, v1, u2, v1, u2, v2, u1, v2});
@@ -2178,10 +2206,16 @@ namespace Pixils::Script
                                               texture,
                                               args[1],
                                               255,
+                                              std::nullopt,
                                               SDL_BLENDMODE_BLEND,
                                               "image!"))
         {
-          render_image_spec(rc, texture, *spec);
+          SDL_Texture* draw_texture = spec->mask_color
+                                        ? rc.asset_registry->get_alpha_mask(rc,
+                                                                            asset_bundle,
+                                                                            asset_key)
+                                        : texture;
+          render_image_spec(rc, draw_texture, *spec);
         }
       }
 
@@ -2207,6 +2241,7 @@ namespace Pixils::Script
       static Roo::MapSchema draw_images_opts_schema({},
                                                     {{"clip-rect", &HostType::RECT},
                                                      {"opacity", &Roo::Type::NUMBER},
+                                                     {"mask-color", &HostType::COLOR},
                                                      {"blend-mode", &Roo::Type::KEYWORD}});
 
       auto [asset_bundle, asset_key] = args.front()->qual();
@@ -2221,6 +2256,7 @@ namespace Pixils::Script
 
       auto opts = draw_images_opts_schema.bind(ctx, *args.back());
       Uint8 inherited_alpha = image_opacity_alpha(opts);
+      std::optional<Color> inherited_mask_color = opts.optional_obj<Color>("mask-color");
       SDL_BlendMode inherited_blend_mode = render_blend_mode(opts, "images!");
 
       std::optional<Rect> previous_clip = rc.current_clip_rect;
@@ -2234,12 +2270,13 @@ namespace Pixils::Script
       }
 
       ImageGeometryBatch batch;
+      SDL_Texture* batch_texture = nullptr;
       size_t submitted = 0;
       SDLRenderGeometryRawFn render_geometry_raw = sdl_render_geometry_raw_fn();
 
       auto flush_batch = [&]()
       {
-        if (!batch.empty() && !flush_image_geometry_batch(rc, texture, batch))
+        if (!batch.empty() && !flush_image_geometry_batch(rc, batch_texture, batch))
         {
           batch.clear();
         }
@@ -2254,24 +2291,33 @@ namespace Pixils::Script
                                             texture,
                                             entry,
                                             inherited_alpha,
+                                            inherited_mask_color,
                                             inherited_blend_mode,
                                             "images!");
           if (!spec) continue;
 
+          SDL_Texture* draw_texture = spec->mask_color
+                                        ? rc.asset_registry->get_alpha_mask(rc,
+                                                                            asset_bundle,
+                                                                            asset_key)
+                                        : texture;
+
           if (render_geometry_raw && spec->geometry_supported())
           {
-            if (!batch.empty() && batch.blend_mode != spec->blend_mode)
+            if (!batch.empty() &&
+                (batch.blend_mode != spec->blend_mode || batch_texture != draw_texture))
             {
               flush_batch();
             }
+            batch_texture = draw_texture;
             batch.blend_mode = spec->blend_mode;
-            append_image_geometry(batch, texture, *spec);
+            append_image_geometry(batch, draw_texture, *spec);
             submitted++;
           }
           else
           {
             flush_batch();
-            render_image_spec(rc, texture, *spec);
+            render_image_spec(rc, draw_texture, *spec);
             submitted++;
           }
         }
