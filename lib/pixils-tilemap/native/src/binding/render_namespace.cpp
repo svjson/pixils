@@ -15,8 +15,55 @@
 
 namespace Pixils::Tilemap::Script
 {
+  NATIVE_ADAPTER_IMPL(RenderPreparationAdapter,
+                      RenderPreparation,
+                      &HostType::RENDER_PREPARATION);
+
+  /**
+   * @brief Read the tilemap's natural tile dimensions at the Roo boundary.
+   *
+   * @param ctx Roo context used to bind a dimension map.
+   * @param tilemap Tilemap whose `:tile-size` is read.
+   * @return Positive native dimensions, defaulting to 16 by 16.
+   */
+  TileDim read_tile_size(Roo::Context& ctx, const Roo::sptr_val& tilemap)
+  {
+    TileDim tile_size{16, 16};
+    auto size_value = Roo::Dict::get_property(*tilemap, "tile-size");
+    if (size_value->type == Roo::Value::Type::NUMBER)
+    {
+      int size = std::max(1, size_value->num().get_int());
+      tile_size = TileDim{size, size};
+    }
+    else if (size_value->type == Roo::Value::Type::MAP)
+    {
+      static Roo::MapSchema size_schema(
+        {}, {{"w", &Roo::Type::NUMBER}, {"h", &Roo::Type::NUMBER}});
+      auto size = size_schema.bind(ctx, *size_value);
+      tile_size = TileDim{std::max(1, size.i32("w", 16)),
+                          std::max(1, size.i32("h", 16))};
+    }
+    else if (size_value->type != Roo::Value::Type::NIL)
+    {
+      throw Roo::TypeError(":tile-size must be a number or dimension map");
+    }
+    return tile_size;
+  }
+
   namespace Function
   {
+    FUNC_IMPL(PrepareRender,
+              SIG((FN_ARGS((&Roo::Type::MAP), (&Roo::Type::MAP)),
+                   EXEC_DISPATCH(&PrepareRender::exec_prepare))));
+
+    EXEC_BODY(PrepareRender, exec_prepare)
+    {
+      Pixils::RenderContext& rc = Roo::obj<Pixils::RenderContext>(
+        *ctx.lookup(Pixils::Script::ID__PIXILS__RENDER_CONTEXT));
+      return RenderPreparationAdapter::make_unique(
+        rc, args[0], args[1], read_tile_size(ctx, args[0]));
+    }
+
     FUNC_IMPL(RenderTileBang,
               MULTI_SIG((FN_ARGS((&Roo::Type::ANY), (&Roo::Type::MAP)),
                          EXEC_DISPATCH(&RenderTileBang::exec_render_tile)),
@@ -84,26 +131,7 @@ namespace Pixils::Tilemap::Script
       auto tilemap = tilemap_schema.bind(ctx, *args[0]);
       auto options = options_schema.bind(ctx, *args[1]);
 
-      Pixils::Tilemap::TileDim tile_size{16, 16};
-      auto size_value = Roo::Dict::get_property(*args[0], "tile-size");
-      if (size_value->type == Roo::Value::Type::NUMBER)
-      {
-        int size = std::max(1, size_value->num().get_int());
-        tile_size = Pixils::Tilemap::TileDim{size, size};
-      }
-      else if (size_value->type == Roo::Value::Type::MAP)
-      {
-        static Roo::MapSchema size_schema(
-          {},
-          {{"w", &Roo::Type::NUMBER}, {"h", &Roo::Type::NUMBER}});
-        auto size = size_schema.bind(ctx, *size_value);
-        tile_size = Pixils::Tilemap::TileDim{std::max(1, size.i32("w", 16)),
-                                             std::max(1, size.i32("h", 16))};
-      }
-      else if (size_value->type != Roo::Value::Type::NIL)
-      {
-        throw Roo::TypeError(":tile-size must be a number or dimension map");
-      }
+      TileDim tile_size = read_tile_size(ctx, args[0]);
 
       std::optional<Pixils::Rect> target_rect;
       auto target_value = options.val("target-rect");
@@ -158,14 +186,26 @@ namespace Pixils::Tilemap::Script
         }
       }
 
-      return Roo::Value::boolean(
-        Pixils::Tilemap::render_layers(ctx, rc, args[0], args[1], viewport, scaling_mode));
+      RenderPreparation* preparation = nullptr;
+      auto prepared = Roo::Dict::get_property(*args[1], "preparation");
+      if (prepared->type != Roo::Value::Type::NIL)
+      {
+        if (!HostType::RENDER_PREPARATION.is_type_of(*prepared))
+        {
+          throw Roo::TypeError(":preparation must be a render preparation");
+        }
+        preparation = &Roo::obj<RenderPreparation>(*prepared);
+      }
+
+      return Roo::Value::boolean(Pixils::Tilemap::render_layers(
+        ctx, rc, args[0], args[1], viewport, scaling_mode, preparation));
     }
   } // namespace Function
 
   RenderNamespace::RenderNamespace()
     : Roo::Namespace(std::string(NS__PIXILS__TILEMAP__RENDER_IMPL))
   {
+    values.emplace("prepare", Function::PrepareRender::make());
     values.emplace("tile!", Function::RenderTileBang::make());
     values.emplace("render-layers!", Function::RenderLayersBang::make());
   }

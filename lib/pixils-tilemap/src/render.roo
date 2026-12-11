@@ -2,6 +2,26 @@
   (:require pixils.render
             [pixils.tilemap.render-impl :as ri]))
 
+(defun prepare
+  "Prepares a tilemap's lookup and draw bounds for repeated rendering.
+
+   Call after its image resources are available. Reprepare when the tilemap,
+   tile definitions, image resources, terrain sets, substitutions, or tile size
+   change. Cell edits also require preparation again because draw bounds may
+   change. The returned value is owned by the caller and can be supplied as
+   `:preparation` to `tilemap!`. Preparation captures the tileset, terrain, and
+   substitution options; render calls may vary offset, zoom, selected layers,
+   clipping, and grid options.
+
+   Args:
+   - `tilemap`: Tilemap whose current layers are prepared.
+   - `opts`: Tileset, terrain, and substitution options used for drawing.
+
+   Returns:
+   An opaque render preparation."
+  [tilemap opts]
+  (ri/prepare tilemap (or opts {})))
+
 (def tile!
   "Draws one tile from a definition or a tileset reference.
 
@@ -41,7 +61,9 @@
 
    Tilesets may be supplied by the tilemap or by `:tilesets` in `opts`.
    Other rendering options include pixel `:offset`, `:zoom`, `:target-rect`,
-   `:show-grid?`, and `:tile-substitutions`. Scaling defaults to
+   `:show-grid?`, and `:tile-substitutions`. Supply the result of `prepare`
+   as `:preparation` to reuse its tile lookup and draw bounds. Its captured
+   tileset, terrain, and substitution options apply in that case. Scaling defaults to
    `{:mode :tilemap}`, which draws at natural tile size and scales the rendered
    viewport. Set `:scaling {:mode :tiles}` to draw tiles directly at the
    requested zoom. Tilemap scaling uses the current render surface when

@@ -269,12 +269,32 @@ namespace Pixils::Tilemap
 
   } // namespace
 
+  RenderPreparation::RenderPreparation(Pixils::RenderContext& rc,
+                                       const Roo::sptr_val& source,
+                                       const Roo::sptr_val& opts,
+                                       TileDim tile_size)
+    : lookup(source, opts)
+    , tilemap(source)
+    , tile_size(tile_size)
+  {
+    auto layers = Roo::Dict::get_property(*source, "layers");
+    if (layers->type != Roo::Value::Type::VECTOR &&
+        layers->type != Roo::Value::Type::LIST)
+    {
+      return;
+    }
+    Viewport input;
+    input.tile_size = tile_size;
+    padding = draw_range_padding_for_layers(rc, layers, Roo::Constant::NIL, lookup, input);
+  }
+
   bool render_layers(Roo::Context& roo_context,
                      Pixils::RenderContext& rc,
                      const Roo::sptr_val& tilemap,
                      const Roo::sptr_val& opts,
                      const Viewport& viewport,
-                     ScalingMode scaling)
+                     ScalingMode scaling,
+                     RenderPreparation* preparation)
   {
     Viewport input = viewport;
     if (!rc.renderer) return true;
@@ -291,7 +311,18 @@ namespace Pixils::Tilemap
       input.target_rect = Pixils::Rect{0, 0, width, height};
     }
     input.ranges = render_ranges(input);
-    TileLookup lookup(tilemap, opts);
+    if (preparation && preparation->tilemap.get() != tilemap.get())
+    {
+      throw Roo::TypeError(":preparation was created for a different tilemap");
+    }
+    if (preparation && (preparation->tile_size.w != input.tile_size.w ||
+                        preparation->tile_size.h != input.tile_size.h))
+    {
+      throw Roo::TypeError(":preparation has a different tile size");
+    }
+    std::optional<TileLookup> local_lookup;
+    if (!preparation) local_lookup.emplace(tilemap, opts);
+    TileLookup& lookup = preparation ? preparation->lookup : *local_lookup;
     auto layers = Roo::Dict::get_property(*opts, "layers");
     if (!layers || layers->type == Roo::Value::Type::NIL)
     {
@@ -304,8 +335,10 @@ namespace Pixils::Tilemap
       draw_grid_overlay_with_target_clip(roo_context, rc, opts, input);
       return true;
     }
-    DrawRangePadding padding =
-      draw_range_padding_for_layers(rc, layers, hidden, lookup, input);
+    DrawRangePadding padding = preparation
+                                 ? preparation->padding
+                                 : draw_range_padding_for_layers(rc, layers, hidden,
+                                                                 lookup, input);
     pad_render_ranges(&input, padding);
 
     if (scaling == ScalingMode::TILEMAP)

@@ -1,7 +1,9 @@
 #ifndef PIXILS_TILEMAP__BINDING__RENDER_NAMESPACE_H
 #define PIXILS_TILEMAP__BINDING__RENDER_NAMESPACE_H
 
+#include "render/tilemap.h"
 #include <roo/exec.h>
+#include <roo/host/object.h>
 #include <roo/namespace.h>
 #include <string_view>
 
@@ -10,8 +12,24 @@ namespace Pixils::Tilemap::Script
   inline constexpr std::string_view NS__PIXILS__TILEMAP__RENDER_IMPL =
     "pixils.tilemap.render-impl";
 
+  namespace HostType
+  {
+    HOST_TYPE(RENDER_PREPARATION, "HRenderPreparation");
+  }
+
+  NATIVE_ADAPTER(RenderPreparationAdapter, RenderPreparation);
+
   namespace Function
   {
+    /**
+     * @brief Prepare tile lookup and draw bounds for repeated renders.
+     *
+     * @param tilemap Tilemap whose current layers and tile size are prepared.
+     * @param options Tileset, terrain, and substitution options used for drawing.
+     * @return Caller-owned native render preparation.
+     */
+    FUNC(PrepareRender, prepare);
+
     /*!
      * @brief Draw one tile from a definition or a tileset reference.
      *

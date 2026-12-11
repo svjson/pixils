@@ -87,37 +87,41 @@ namespace Pixils::Tilemap
     : prepared_(Roo::Dict::get_property(*opts, "prepared-tilesets"))
     , substitutions_(Roo::Dict::get_property(*opts, "tile-substitutions"))
   {
-    for (const auto& tilesets : {Roo::Dict::get_property(*tilemap, "tilesets"),
-                                 Roo::Dict::get_property(*opts, "tilesets")})
+    auto terrain_sets = Roo::Dict::get_property(*opts, "terrain-sets");
+    bool has_terrain_sets = terrain_sets->type == Roo::Value::Type::VECTOR ||
+                            terrain_sets->type == Roo::Value::Type::LIST;
+    if (prepared_->type == Roo::Value::Type::NIL || has_terrain_sets)
     {
-      if (tilesets->type != Roo::Value::Type::VECTOR &&
-          tilesets->type != Roo::Value::Type::LIST)
+      for (const auto& tilesets : {Roo::Dict::get_property(*tilemap, "tilesets"),
+                                   Roo::Dict::get_property(*opts, "tilesets")})
       {
-        continue;
-      }
-      for (const auto& tileset : Roo::get_children(*tilesets))
-      {
-        std::string tileset_key = Roo::Dict::get_property(*tileset, "id")->to_string();
-        if (tiles_.contains(tileset_key)) continue;
-        auto& tiles = tiles_[tileset_key];
-        auto& by_id = by_id_[tileset_key];
-        auto tile_values = Roo::Dict::get_property(*tileset, "tiles");
-        if (tile_values->type != Roo::Value::Type::VECTOR &&
-            tile_values->type != Roo::Value::Type::LIST)
+        if (tilesets->type != Roo::Value::Type::VECTOR &&
+            tilesets->type != Roo::Value::Type::LIST)
         {
           continue;
         }
-        for (const auto& tile : Roo::get_children(*tile_values))
+        for (const auto& tileset : Roo::get_children(*tilesets))
         {
-          tiles.push_back(tile);
-          by_id[Roo::Dict::get_property(*tile, "id")->to_string()] = tile;
+          std::string tileset_key = Roo::Dict::get_property(*tileset, "id")->to_string();
+          if (tiles_.contains(tileset_key)) continue;
+          auto& tiles = tiles_[tileset_key];
+          auto& by_id = by_id_[tileset_key];
+          auto tile_values = Roo::Dict::get_property(*tileset, "tiles");
+          if (tile_values->type != Roo::Value::Type::VECTOR &&
+              tile_values->type != Roo::Value::Type::LIST)
+          {
+            continue;
+          }
+          for (const auto& tile : Roo::get_children(*tile_values))
+          {
+            tiles.push_back(tile);
+            by_id[Roo::Dict::get_property(*tile, "id")->to_string()] = tile;
+          }
         }
       }
     }
 
-    auto terrain_sets = Roo::Dict::get_property(*opts, "terrain-sets");
-    if (terrain_sets->type == Roo::Value::Type::VECTOR ||
-        terrain_sets->type == Roo::Value::Type::LIST)
+    if (has_terrain_sets)
     {
       for (const auto& terrain_set : Roo::get_children(*terrain_sets))
       {

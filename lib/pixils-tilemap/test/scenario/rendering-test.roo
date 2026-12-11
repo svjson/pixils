@@ -2,7 +2,8 @@
   "Exercises native tilemap rendering through the Pixils test framebuffer."
   (:require proof.core
             [pixils.point :as pt]
-            [pixils.test :as px]))
+            [pixils.test :as px]
+            [pixils.tilemap.tileset :as tileset]))
 
 (defun rendered-colors
   "Renders a tilemap through the native renderer and samples its framebuffer.
@@ -63,8 +64,17 @@
                   [pixils.tilemap.render :as render]))
 
       (pixils/defmode tilemap-probe
-        {:render (fn [state _ctx]
-                   (render/tilemap! (:tilemap state) (:render-opts state)))})")
+        {:init (fn [state _ctx]
+                 (if (:prepare? (:render-opts state))
+                   (assoc state :preparation (render/prepare (:tilemap state)
+                                                             (:render-opts state)))
+                   state))
+         :render (fn [state _ctx]
+                   (let [opts (:render-opts state)]
+                     (render/tilemap! (:tilemap state)
+                                      (if (:prepare? opts)
+                                        (assoc opts :preparation (:preparation state))
+                                        opts))))})")
     (px/push-mode-with-state! app 'tilemap-probe
                               {:tilemap tilemap
                                :render-opts opts})
@@ -195,6 +205,13 @@
                                      {:layers [:red-layer :blue-layer]
                                       :hidden-layers [1]}
                                      sample)]))))
+
+(deftest tilemap!/renders-with-caller-owned-preparation
+  (let [tilemap (color-layer-tilemap)
+        samples [{:x 2 :y 2}]
+        opts {:layers [:blue-layer :red-layer]}]
+    (is (= [{:r 239 :g 71 :b 111 :a 255}]
+           (rendered-tilemap-colors tilemap (assoc opts :prepare? true) samples)))))
 
 (deftest tilemap!/scales-each-tile-at-fractional-cell-size
   (is (= [{:r 239 :g 71 :b 111 :a 255}
@@ -960,6 +977,30 @@
                            :terrains [{:id :earth
                                        :tile :dirt}]}]}
           [{:x 2 :y 2}]))))
+
+(deftest render-layers!/keeps-terrain-preview-on-raw-tilesets
+  (let [tilemap {:width 1
+                 :height 1
+                 :tile-size 4
+                 :tilesets [{:id :world
+                             :tiles [{:id :dirt
+                                      :type :color
+                                      :color {:r 137 :g 87 :b 229 :a 255}}]}]
+                 :layers [{:data-kind :terrain
+                           :terrain-set :materials
+                           :tiles [[:earth]]}]}
+        prepared (tileset/make-index [{:id :world
+                                       :tiles [{:id :dirt
+                                                :type :color
+                                                :color {:r 45 :g 137 :b 239 :a 255}}]}])]
+    (is (= [{:r 137 :g 87 :b 229 :a 255}]
+           (rendered-colors tilemap
+                            {:prepared-tilesets prepared
+                             :terrain-sets [{:id :materials
+                                             :tileset :world
+                                             :terrains [{:id :earth
+                                                         :tile :dirt}]}]}
+                            [{:x 2 :y 2}])))))
 
 (deftest render-layers!/uses-terrain-preview-tileset
   (is (= [{:r 5 :g 193 :b 229 :a 255}]
