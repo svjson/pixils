@@ -1,0 +1,73 @@
+#ifndef PIXILS_IMAGE_RENDER_H
+#define PIXILS_IMAGE_RENDER_H
+
+#include <pixils/geom.h>
+
+#include <SDL3/SDL_blendmode.h>
+#include <SDL3/SDL_rect.h>
+#include <SDL3/SDL_surface.h>
+#include <optional>
+
+typedef struct SDL_Texture SDL_Texture;
+
+namespace Pixils
+{
+  struct RenderContext;
+
+  struct ImageDrawSpec
+  {
+    SDL_Rect dest{};
+    std::optional<SDL_Rect> source = std::nullopt;
+    Rect bounds{};
+    std::optional<Rect> entry_clip = std::nullopt;
+    bool repeat_x = false;
+    bool repeat_y = false;
+    float rotation = 0.0f;
+    SDL_FlipMode flip = SDL_FLIP_NONE;
+    Uint8 alpha = 255;
+    std::optional<Color> mask_color = std::nullopt;
+    SDL_BlendMode blend_mode = SDL_BLENDMODE_BLEND;
+
+    bool geometry_supported() const
+    {
+      return !entry_clip && !repeat_x && !repeat_y && rotation == 0.0f && dest.w > 0 &&
+             dest.h > 0;
+    }
+  };
+
+  enum class ImageMaskScope
+  {
+    COPY,
+    PROJECTION
+  };
+
+  enum class ImageMaskPolarity
+  {
+    KEEP,
+    REMOVE
+  };
+
+  struct ImageMaskSpec
+  {
+    SDL_Texture* texture = nullptr;
+    std::optional<SDL_Rect> source = std::nullopt;
+    SDL_Rect target{};
+    std::optional<Rect> clip = std::nullopt;
+    bool repeat_x = false;
+    bool repeat_y = false;
+    float rotation = 0.0f;
+    SDL_FlipMode flip = SDL_FLIP_NONE;
+    Uint8 alpha = 255;
+    ImageMaskScope scope = ImageMaskScope::COPY;
+    ImageMaskPolarity polarity = ImageMaskPolarity::KEEP;
+  };
+
+  Uint8 masked_alpha(Uint8 content, Uint8 mask, ImageMaskPolarity polarity);
+  void render_image_spec(RenderContext& rc, SDL_Texture* texture, const ImageDrawSpec& spec);
+  void render_masked_image(RenderContext& rc,
+                           SDL_Texture* texture,
+                           const ImageDrawSpec& spec,
+                           const ImageMaskSpec& mask);
+} // namespace Pixils
+
+#endif

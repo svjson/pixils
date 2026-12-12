@@ -1933,9 +1933,48 @@ rendered copy.
 | `:repeat-x?` | Repeat copies horizontally. Default: `false`. |
 | `:repeat-y?` | Repeat copies vertically. Default: `false`. |
 | `:opacity`   | Alpha multiplier from `0.0` to `1.0`. Default: `1.0`. |
+| `:mask`      | Optional image mask with its own placement and alpha polarity, described below. |
 | `:rotation`  | Rotation in radians. Default: `0`. |
 | `:flip-x?`   | Flip each copy horizontally. Default: `false`. |
 | `:flip-y?`   | Flip each copy vertically. Default: `false`. |
+
+An image mask has an independent image resource and uses its alpha channel;
+its RGB values do not change the drawn image's color. `:polarity :keep`
+multiplies the image alpha by mask alpha, while `:remove` multiplies it by
+the inverse. Partial alpha is preserved. Transparent space outside the placed
+mask counts as zero mask alpha.
+
+```clojure
+(pixils.render/image! :art/pattern
+  {:pos {:x 0 :y 0}
+   :clip-rect {:x 0 :y 0 :w 320 :h 200}
+   :repeat-x? true
+   :repeat-y? true
+   :mask {:image :art/shape
+          :scope :projection
+          :polarity :keep
+          :source {:x 0 :y 0 :w 256 :h 128}
+          :target {:x 24 :y 16 :w 512 :h 256}}})
+```
+
+`:scope :projection` assembles the image copies first and applies the mask once
+in drawing coordinates. Its `:target` is required and remains fixed when the
+visible `:clip-rect` changes. `:scope :copy` masks one image copy before
+repetition; the mask's `:target` and `:clip-rect` use coordinates local to that
+copy. An omitted copy target covers the full image copy. The resulting masked
+copy follows the image copy's rotation and flips.
+
+The mask accepts `:source`, `:target`, `:clip-rect`, `:scale`, `:opacity`,
+`:rotation`, `:flip-x?`, `:flip-y?`, `:repeat-x?`, and `:repeat-y?` with the
+corresponding image placement meanings. Repeated mask copies use the mask
+target as their anchor and fill the visible image area in projection scope or
+the one image copy in copy scope. A mask cannot contain another mask. The
+existing `:mask-color` option colors an image's own alpha silhouette; it is
+independent of `:mask` and may be used alongside it.
+
+Mask composition uses temporary render targets. For a static large result,
+draw it once into a generated image with `pixils.resource/create-image!` and
+`:readback? false`, then render that generated image normally each frame.
 
 ### Sound resources
 

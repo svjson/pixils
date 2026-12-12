@@ -1306,6 +1306,186 @@ TEST_F(RenderTest, image_mask_color_reuses_one_mask_for_different_colors)
   EXPECT_EQ(mask->render_ops.size(), 2u);
 }
 
+TEST_F(RenderTest, image_projection_mask_keeps_independent_placement)
+{
+  SDL3Mock::prepared_surfaces["./pattern.png"] = {8, 8};
+  SDL3Mock::prepared_surfaces["./mask.png"] = {16, 8};
+  runtime.eval(R"(
+    (pixils/defbundle art {:images {:pattern "pattern.png" :mask "mask.png"}})
+    (pixils/defmode test-mode {
+      :render (fn [state ctx]
+                (pixils.render/image! :art/pattern
+                  {:pos {:x 14 :y 10}
+                   :clip-rect {:x 10 :y 10 :w 20 :h 8}
+                   :repeat-x? true
+                   :mask {:image :art/mask
+                          :scope :projection
+                          :polarity :keep
+                          :source {:x 2 :y 0 :w 8 :h 8}
+                          :target {:x 12 :y 10 :w 16 :h 8}}}))
+    })
+  )");
+  session.push_mode("test-mode", Roo::Constant::NIL);
+
+  ASSERT_NO_THROW(session.render_mode());
+  const auto& ops = render_target()->render_ops;
+  ASSERT_EQ(ops.size(), 1u);
+  EXPECT_EQ(ops[0].rendered_rect.x, 10);
+  EXPECT_EQ(ops[0].rendered_rect.w, 20);
+  const auto& composed = ops[0].sub_ops;
+  ASSERT_EQ(composed.size(), 4u);
+  EXPECT_EQ(composed[0].rendered_rect.x, -4);
+  EXPECT_EQ(composed[1].rendered_rect.x, 4);
+  EXPECT_EQ(composed[2].rendered_rect.x, 12);
+  ASSERT_EQ(composed[3].sub_ops.size(), 1u);
+  EXPECT_EQ(composed[3].sub_ops[0].rendered_rect.x, 2);
+  EXPECT_EQ(render_ctx.current_render_target, render_target());
+  EXPECT_FALSE(render_ctx.current_clip_rect.has_value());
+}
+
+TEST_F(RenderTest, image_projection_mask_does_not_follow_parent_clip)
+{
+  SDL3Mock::prepared_surfaces["./pattern.png"] = {8, 8};
+  SDL3Mock::prepared_surfaces["./mask.png"] = {16, 8};
+  render_ctx.set_clip_rect(Pixils::Rect{16, 10, 8, 8});
+  runtime.eval(R"(
+    (pixils/defbundle art {:images {:pattern "pattern.png" :mask "mask.png"}})
+    (pixils.render/image! :art/pattern
+      {:pos {:x 14 :y 10}
+       :repeat-x? true
+       :mask {:image :art/mask
+              :scope :projection
+              :polarity :keep
+              :target {:x 12 :y 10 :w 16 :h 8}}})
+  )");
+
+  const auto& ops = render_target()->render_ops;
+  ASSERT_EQ(ops.size(), 1u);
+  EXPECT_EQ(ops[0].rendered_rect.x, 16);
+  ASSERT_FALSE(ops[0].sub_ops.empty());
+  const auto& mask_apply = ops[0].sub_ops.back();
+  ASSERT_EQ(mask_apply.sub_ops.size(), 1u);
+  EXPECT_EQ(mask_apply.sub_ops[0].rendered_rect.x, -4);
+  ASSERT_TRUE(render_ctx.current_clip_rect.has_value());
+  EXPECT_EQ(*render_ctx.current_clip_rect, (Pixils::Rect{16, 10, 8, 8}));
+}
+
+TEST_F(RenderTest, image_copy_mask_repeats_masked_copy)
+{
+  SDL3Mock::prepared_surfaces["./pattern.png"] = {8, 8};
+  SDL3Mock::prepared_surfaces["./mask.png"] = {4, 4};
+  runtime.eval(R"(
+    (pixils/defbundle art {:images {:pattern "pattern.png" :mask "mask.png"}})
+    (pixils/defmode test-mode {
+      :render (fn [state ctx]
+                (pixils.render/image! :art/pattern
+                  {:pos {:x 0 :y 0}
+                   :clip-rect {:x 0 :y 0 :w 24 :h 8}
+                   :repeat-x? true
+                   :mask {:image :art/mask
+                          :scope :copy
+                          :polarity :remove
+                          :opacity 0.5}}))
+    })
+  )");
+  session.push_mode("test-mode", Roo::Constant::NIL);
+
+  ASSERT_NO_THROW(session.render_mode());
+  const auto& ops = render_target()->render_ops;
+  ASSERT_EQ(ops.size(), 3u);
+  EXPECT_EQ(ops[0].rendered_rect.x, 0);
+  EXPECT_EQ(ops[1].rendered_rect.x, 8);
+  EXPECT_EQ(ops[2].rendered_rect.x, 16);
+  for (const auto& op : ops)
+  {
+    ASSERT_EQ(op.sub_ops.size(), 2u);
+    ASSERT_EQ(op.sub_ops[1].sub_ops.size(), 1u);
+    EXPECT_EQ(op.sub_ops[1].sub_ops[0].rendered_rect.w, 8);
+    EXPECT_EQ(op.sub_ops[1].sub_ops[0].texture_color_mod.a, 128);
+  }
+}
+
+TEST_F(RenderTest, image_copy_mask_uses_local_target_and_source_options)
+{
+  SDL3Mock::prepared_surfaces["./pattern.png"] = {8, 8};
+  SDL3Mock::prepared_surfaces["./mask.png"] = {8, 8};
+  runtime.eval(R"(
+    (pixils/defbundle art {:images {:pattern "pattern.png" :mask "mask.png"}})
+    (pixils.render/image! :art/pattern
+      {:pos {:x -3 :y 4}
+       :clip-rect {:x 0 :y 4 :w 8 :h 8}
+       :repeat-x? true
+       :mask {:image :art/mask
+              :scope :copy
+              :polarity :keep
+              :source {:x 1 :y 2 :w 4 :h 4}
+              :target {:x 2 :y 1 :w 4 :h 5}
+              :rotation 0.5
+              :flip-x? true}})
+  )");
+
+  const auto& ops = render_target()->render_ops;
+  ASSERT_EQ(ops.size(), 2u);
+  EXPECT_EQ(ops[0].rendered_rect.x, -3);
+  EXPECT_EQ(ops[1].rendered_rect.x, 5);
+  ASSERT_EQ(ops[0].sub_ops.size(), 2u);
+  ASSERT_EQ(ops[0].sub_ops[1].sub_ops.size(), 1u);
+  EXPECT_EQ(ops[0].sub_ops[1].sub_ops[0].rendered_rect.x, 2);
+  EXPECT_EQ(ops[0].sub_ops[1].sub_ops[0].rendered_rect.w, 4);
+  EXPECT_NEAR(ops[0].sub_ops[1].sub_ops[0].rotation_degrees,
+              0.5 * 180.0 / 3.14159265358979323846,
+              0.001);
+}
+
+TEST_F(RenderTest, image_projection_mask_requires_target_and_preserves_state)
+{
+  SDL3Mock::prepared_surfaces["./pattern.png"] = {8, 8};
+  SDL3Mock::prepared_surfaces["./mask.png"] = {8, 8};
+  render_ctx.set_clip_rect(Pixils::Rect{2, 3, 12, 14});
+  runtime.eval(R"(
+    (pixils/defbundle art {:images {:pattern "pattern.png" :mask "mask.png"}})
+  )");
+
+  EXPECT_THROW(runtime.eval(R"(
+    (pixils.render/image! :art/pattern
+      {:pos {:x 0 :y 0}
+       :mask {:image :art/mask
+              :scope :projection
+              :polarity :keep}})
+  )"), Roo::TypeError);
+  EXPECT_EQ(render_ctx.current_render_target, render_target());
+  ASSERT_TRUE(render_ctx.current_clip_rect.has_value());
+  EXPECT_EQ(*render_ctx.current_clip_rect, (Pixils::Rect{2, 3, 12, 14}));
+}
+
+TEST_F(RenderTest, images_preserves_order_around_masked_entry)
+{
+  SDL3Mock::prepared_surfaces["./pattern.png"] = {8, 8};
+  SDL3Mock::prepared_surfaces["./mask.png"] = {8, 8};
+  runtime.eval(R"(
+    (pixils/defbundle art {:images {:pattern "pattern.png" :mask "mask.png"}})
+    (pixils/defmode test-mode {
+      :render (fn [state ctx]
+                (pixils.render/images! :art/pattern
+                  [{:pos {:x 0 :y 0}}
+                   {:pos {:x 8 :y 0}
+                    :mask {:image :art/mask
+                           :scope :copy
+                           :polarity :keep}}
+                   {:pos {:x 16 :y 0}}]))
+    })
+  )");
+  session.push_mode("test-mode", Roo::Constant::NIL);
+
+  ASSERT_NO_THROW(session.render_mode());
+  const auto& ops = render_target()->render_ops;
+  ASSERT_EQ(ops.size(), 3u);
+  EXPECT_EQ(ops[0].rendered_rect.x, 0);
+  EXPECT_EQ(ops[1].rendered_rect.x, 8);
+  EXPECT_EQ(ops[2].rendered_rect.x, 16);
+  ASSERT_EQ(ops[1].sub_ops.size(), 2u);
+}
+
 TEST_F(RenderTest, images_mask_color_uses_mask_for_rotated_and_batched_entries)
 {
   SDL3Mock::prepared_surfaces["./tiles.png"] = {32, 16};

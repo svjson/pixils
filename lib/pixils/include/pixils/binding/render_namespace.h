@@ -95,6 +95,15 @@ namespace Pixils::Script
      *    :clip-rect {:x 10 :y 10 :w 320 :h 200}
      *    :repeat-x? true
      *    :repeat-y? true})
+     *
+     * (pixils.render/image! :terrain/water
+     *   {:target {:x 14 :y 10}
+     *    :clip-rect {:x 10 :y 10 :w 320 :h 200}
+     *    :repeat-x? true
+     *    :mask {:image :terrain/shape
+     *           :scope :projection
+     *           :polarity :keep
+     *           :target {:x 0 :y 0 :w 320 :h 200}}})
      * @endcode
      *
      * The second argument can be a point, rect, or options map. Point targets
@@ -120,11 +129,19 @@ namespace Pixils::Script
      * | :repeat-x?   | Repeat copies horizontally                                    |
      * | :repeat-y?   | Repeat copies vertically                                      |
      * | :opacity     | Alpha multiplier from 0.0 to 1.0                              |
+     * | :mask        | Optional mask image, scope, polarity, and placement             |
      * | :mask-color  | Draw the image's alpha shape in this color                    |
      * | :blend-mode  | :blend, :none, or :erase-alpha                                |
      * | :rotation    | Rotation in radians                                           |
      * | :flip-x?     | Flip each copy horizontally                                   |
      * | :flip-y?     | Flip each copy vertically                                     |
+     *
+     * A mask requires :image, :scope (:copy or :projection), and :polarity
+     * (:keep or :remove). Projection masks require their own :target, which
+     * stays fixed across changes to :clip-rect. Copy mask placement is local
+     * to one image copy; omitting its :target covers that copy. The mask also
+     * accepts :source, :clip-rect, :scale, :opacity, :rotation, flip, and repeat
+     * options. Mask alpha changes image alpha without changing image color.
      *
      * @return nil
      */
@@ -146,6 +163,8 @@ namespace Pixils::Script
      * need behavior such as rotation or repetition fall back to the image! path.
      * :mask-color may be set for all entries or overridden by an entry. Its
      * alpha multiplies :opacity and the source image's alpha.
+     * :mask may also be supplied for all entries or overridden per entry.
+     * Masked entries are drawn in order between adjacent geometry batches.
      *
      * @return number of entries rendered
      */

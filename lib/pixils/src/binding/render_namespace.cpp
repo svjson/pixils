@@ -9,6 +9,7 @@
 #include <pixils/context.h>
 #include <pixils/font_registry.h>
 #include <pixils/geom.h>
+#include <pixils/image_render.h>
 #include <pixils/runtime/text_rendering.h>
 #include <pixils/sdl_render.h>
 
@@ -72,8 +73,6 @@ namespace Pixils::Script
   {
     namespace
     {
-      constexpr double RADIANS_TO_DEGREES = 180.0 / 3.14159265358979323846;
-
       using SurfacePtr = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>;
 
       struct RenderTargetGuard
@@ -133,6 +132,7 @@ namespace Pixils::Script
                dict_contains(value, std::get<std::string>(MapKey::SCALE->value)) ||
                dict_contains(value, std::get<std::string>(MapKey::SOURCE->value)) ||
                dict_contains(value, std::get<std::string>(MapKey::OPACITY->value)) ||
+               dict_contains(value, "mask") ||
                dict_contains(value, std::get<std::string>(MapKey::MASK_COLOR->value)) ||
                dict_contains(value, std::get<std::string>(MapKey::BLEND_MODE->value)) ||
                dict_contains(value, std::get<std::string>(MapKey::ROTATION->value)) ||
@@ -1771,70 +1771,13 @@ namespace Pixils::Script
                      static_cast<int>(std::round(default_height * scale))}};
       }
 
-      int repeat_start(int anchor, int size, int min)
-      {
-        if (size <= 0) return anchor;
-        double steps =
-          std::floor(static_cast<double>(min - anchor) / static_cast<double>(size));
-        return anchor + static_cast<int>(steps) * size;
-      }
-
-      void render_image_copy(SDL_Renderer* renderer,
-                             SDL_Texture* texture,
-                             const SDL_Rect* source,
-                             const SDL_Rect& dest,
-                             float rotation,
-                             SDL_FlipMode flip)
-      {
-        if (rotation == 0.0f && flip == SDL_FLIP_NONE)
-        {
-          render_texture(renderer, texture, source, &dest);
-        }
-        else
-        {
-          render_texture_rotated(renderer,
-                                 texture,
-                                 source,
-                                 &dest,
-                                 static_cast<double>(rotation) * RADIANS_TO_DEGREES,
-                                 nullptr,
-                                 flip);
-        }
-      }
-
-      void render_image_tiles(SDL_Renderer* renderer,
-                              SDL_Texture* texture,
-                              const SDL_Rect* source,
-                              const SDL_Rect& target,
-                              const Rect& bounds,
-                              bool repeat_x,
-                              bool repeat_y,
-                              float rotation,
-                              SDL_FlipMode flip)
-      {
-        if (target.w <= 0 || target.h <= 0) return;
-
-        int start_x = repeat_x ? repeat_start(target.x, target.w, bounds.x) : target.x;
-        int start_y = repeat_y ? repeat_start(target.y, target.h, bounds.y) : target.y;
-        int end_x = repeat_x ? bounds.x + bounds.w : target.x + 1;
-        int end_y = repeat_y ? bounds.y + bounds.h : target.y + 1;
-
-        for (int y = start_y; y < end_y; y += target.h)
-        {
-          for (int x = start_x; x < end_x; x += target.w)
-          {
-            SDL_Rect dest{x, y, target.w, target.h};
-            render_image_copy(renderer, texture, source, dest, rotation, flip);
-          }
-        }
-      }
-
       static Roo::MapSchema draw_image_opts_schema({},
                                                    {{"pos", &HostType::POINT},
                                                     {"target", &Roo::Type::ANY},
                                                     {"clip-rect", &HostType::RECT},
                                                     {"scale", &Roo::Type::NUMBER},
                                                     {"opacity", &Roo::Type::NUMBER},
+                                                    {"mask", &Roo::Type::MAP},
                                                     {"mask-color", &HostType::COLOR},
                                                     {"blend-mode", &Roo::Type::KEYWORD},
                                                     {"rotation", &Roo::Type::NUMBER},
@@ -1851,27 +1794,6 @@ namespace Pixils::Script
                  : Roo::map(
                      {Roo::keyword(std::get<std::string>(MapKey::TARGET->value)), value});
       }
-
-      struct ImageDrawSpec
-      {
-        SDL_Rect dest{};
-        std::optional<SDL_Rect> source = std::nullopt;
-        Rect bounds{};
-        std::optional<Rect> entry_clip = std::nullopt;
-        bool repeat_x = false;
-        bool repeat_y = false;
-        float rotation = 0.0f;
-        SDL_FlipMode flip = SDL_FLIP_NONE;
-        Uint8 alpha = 255;
-        std::optional<Color> mask_color = std::nullopt;
-        SDL_BlendMode blend_mode = SDL_BLENDMODE_BLEND;
-
-        bool geometry_supported() const
-        {
-          return !entry_clip && !repeat_x && !repeat_y && rotation == 0.0f && dest.w > 0 &&
-                 dest.h > 0;
-        }
-      };
 
       std::optional<ImageDrawSpec> parse_image_draw_spec(Roo::Context& ctx,
                                                          RenderContext& rc,
@@ -1965,55 +1887,94 @@ namespace Pixils::Script
                              blend_mode};
       }
 
-      void render_image_spec(RenderContext& rc,
-                             SDL_Texture* texture,
-                             const ImageDrawSpec& spec)
+      std::optional<ImageMaskSpec> parse_image_mask(Roo::Context& ctx,
+                                                     RenderContext& rc,
+                                                     const Roo::sptr_val& value,
+                                                     const ImageDrawSpec& draw)
       {
-        const SDL_Rect* source_ptr = spec.source ? &*spec.source : nullptr;
-        std::optional<Rect> previous_clip = rc.current_clip_rect;
-        if (spec.entry_clip) rc.set_clip_rect(spec.bounds);
-        if (spec.blend_mode != SDL_BLENDMODE_BLEND)
+        if (!value || value->type == Roo::Value::Type::NIL) return std::nullopt;
+
+        static Roo::MapSchema mask_schema(
+          {{"image", &Roo::Type::KEYWORD},
+           {"scope", &Roo::Type::KEYWORD},
+           {"polarity", &Roo::Type::KEYWORD}},
+          {{"source", &HostType::RECT},
+           {"target", &Roo::Type::ANY},
+           {"clip-rect", &HostType::RECT},
+           {"scale", &Roo::Type::NUMBER},
+           {"opacity", &Roo::Type::NUMBER},
+           {"rotation", &Roo::Type::NUMBER},
+           {"repeat-x?", &Roo::Type::BOOL},
+           {"repeat-y?", &Roo::Type::BOOL},
+           {"flip-x?", &Roo::Type::BOOL},
+           {"flip-y?", &Roo::Type::BOOL}});
+
+        auto opts = mask_schema.bind(ctx, *value);
+        const std::string scope_name = opts.val("scope")->str();
+        if (scope_name != "copy" && scope_name != "projection")
         {
-          SDL_SetTextureBlendMode(texture, spec.blend_mode);
+          throw Roo::TypeError("image!: unknown mask scope: " + scope_name);
         }
-        if (spec.mask_color)
+        const ImageMaskScope scope = scope_name == "copy" ? ImageMaskScope::COPY
+                                                           : ImageMaskScope::PROJECTION;
+        const std::string polarity_name = opts.val("polarity")->str();
+        if (polarity_name != "keep" && polarity_name != "remove")
         {
-          SDL_SetTextureColorMod(texture,
-                                 spec.mask_color->r,
-                                 spec.mask_color->g,
-                                 spec.mask_color->b);
+          throw Roo::TypeError("image!: unknown mask polarity: " + polarity_name);
         }
-        SDL_SetTextureAlphaMod(texture, spec.alpha);
-        try
+        const ImageMaskPolarity polarity = polarity_name == "keep" ? ImageMaskPolarity::KEEP
+                                                                     : ImageMaskPolarity::REMOVE;
+
+        const auto [bundle, key] = opts.val("image")->qual();
+        SDL_Texture* texture = rc.asset_registry->get_image(bundle, key);
+        const auto source = opts.optional_obj<Rect>("source");
+        int width = source ? source->w : 0;
+        int height = source ? source->h : 0;
+        if (texture && !source) get_texture_size(texture, &width, &height);
+
+        SDL_Rect target{};
+        if (auto target_value = opts.val("target");
+            target_value && target_value->type != Roo::Value::Type::NIL)
         {
-          render_image_tiles(rc.renderer,
-                             texture,
-                             source_ptr,
-                             spec.dest,
-                             spec.bounds,
-                             spec.repeat_x,
-                             spec.repeat_y,
-                             spec.rotation,
-                             spec.flip);
+          target = image_target_from_value(ctx,
+                                           target_value,
+                                           width,
+                                           height,
+                                           opts.f32("scale", 1.0f),
+                                           "image! mask")
+                     .rect.to_SDL_rect();
         }
-        catch (...)
+        else if (scope == ImageMaskScope::COPY)
         {
-          if (spec.alpha != 255) SDL_SetTextureAlphaMod(texture, 255);
-          if (spec.mask_color) SDL_SetTextureColorMod(texture, 255, 255, 255);
-          if (spec.blend_mode != SDL_BLENDMODE_BLEND)
-          {
-            SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
-          }
-          if (spec.entry_clip) rc.set_clip_rect(previous_clip);
-          throw;
+          target = SDL_Rect{0, 0, draw.dest.w, draw.dest.h};
         }
-        if (spec.alpha != 255) SDL_SetTextureAlphaMod(texture, 255);
-        if (spec.mask_color) SDL_SetTextureColorMod(texture, 255, 255, 255);
-        if (spec.blend_mode != SDL_BLENDMODE_BLEND)
+        else
         {
-          SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+          throw Roo::TypeError("image!: projection mask requires :target");
         }
-        if (spec.entry_clip) rc.set_clip_rect(previous_clip);
+
+        if (target.w <= 0 || target.h <= 0)
+        {
+          throw Roo::TypeError("image!: mask target must have positive dimensions");
+        }
+
+        const bool flip_x = opts.boolean("flip-x?", false);
+        const bool flip_y = opts.boolean("flip-y?", false);
+        return ImageMaskSpec{texture,
+                             source ? std::optional<SDL_Rect>(source->to_SDL_rect())
+                                    : std::nullopt,
+                             target,
+                             opts.optional_obj<Rect>("clip-rect"),
+                             opts.boolean("repeat-x?", false),
+                             opts.boolean("repeat-y?", false),
+                             opts.f32("rotation", 0.0f),
+                             static_cast<SDL_FlipMode>((flip_x ? SDL_FLIP_HORIZONTAL
+                                                               : SDL_FLIP_NONE) |
+                                                       (flip_y ? SDL_FLIP_VERTICAL
+                                                               : SDL_FLIP_NONE)),
+                             image_opacity_alpha(opts),
+                             scope,
+                             polarity};
       }
 
       struct ImageGeometryBatch
@@ -2215,7 +2176,16 @@ namespace Pixils::Script
                                                                             asset_bundle,
                                                                             asset_key)
                                         : texture;
-          render_image_spec(rc, draw_texture, *spec);
+          const Roo::sptr_val options = image_options_source(args[1]);
+          const Roo::sptr_val mask_value = Roo::Dict::get_property(*options, "mask");
+          if (auto mask = parse_image_mask(ctx, rc, mask_value, *spec))
+          {
+            render_masked_image(rc, draw_texture, *spec, *mask);
+          }
+          else
+          {
+            render_image_spec(rc, draw_texture, *spec);
+          }
         }
       }
 
@@ -2241,6 +2211,7 @@ namespace Pixils::Script
       static Roo::MapSchema draw_images_opts_schema({},
                                                     {{"clip-rect", &HostType::RECT},
                                                      {"opacity", &Roo::Type::NUMBER},
+                                                     {"mask", &Roo::Type::MAP},
                                                      {"mask-color", &HostType::COLOR},
                                                      {"blend-mode", &Roo::Type::KEYWORD}});
 
@@ -2257,6 +2228,7 @@ namespace Pixils::Script
       auto opts = draw_images_opts_schema.bind(ctx, *args.back());
       Uint8 inherited_alpha = image_opacity_alpha(opts);
       std::optional<Color> inherited_mask_color = opts.optional_obj<Color>("mask-color");
+      Roo::sptr_val inherited_mask = opts.val("mask");
       SDL_BlendMode inherited_blend_mode = render_blend_mode(opts, "images!");
 
       std::optional<Rect> previous_clip = rc.current_clip_rect;
@@ -2301,8 +2273,18 @@ namespace Pixils::Script
                                                                             asset_bundle,
                                                                             asset_key)
                                         : texture;
+          const Roo::sptr_val mask_value = dict_contains(entry, "mask")
+                                             ? Roo::Dict::get_property(*entry, "mask")
+                                             : inherited_mask;
+          auto mask = parse_image_mask(ctx, rc, mask_value, *spec);
 
-          if (render_geometry_raw && spec->geometry_supported())
+          if (mask)
+          {
+            flush_batch();
+            render_masked_image(rc, draw_texture, *spec, *mask);
+            submitted++;
+          }
+          else if (render_geometry_raw && spec->geometry_supported())
           {
             if (!batch.empty() &&
                 (batch.blend_mode != spec->blend_mode || batch_texture != draw_texture))
