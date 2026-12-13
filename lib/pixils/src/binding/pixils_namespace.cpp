@@ -468,6 +468,7 @@ namespace Pixils::Script
                                    {"theme", &Roo::Type::ANY},
                                    {"theme-variant", &Roo::Type::ANY},
                                    {"target-frame-rate", &Roo::Type::NUMBER},
+                                   {"vsync", &Roo::Type::BOOL},
                                    {"pointer", &Roo::Type::KEYWORD}});
 
     SFORM_LOWER_IMPL(DefProgramForm)
@@ -522,6 +523,11 @@ namespace Pixils::Script
       {
         Roo::obj<Program>(*program).target_frame_rate =
           opts.i32(std::get<std::string>(MapKey::TARGET_FRAME_RATE->value));
+      }
+
+      if (opts.contains("vsync"))
+      {
+        Roo::obj<Program>(*program).vsync = opts.boolean("vsync");
       }
 
       set_runtime_map_key_property(programs, Roo::symbol(name), program);

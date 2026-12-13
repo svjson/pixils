@@ -35,6 +35,7 @@ namespace Pixils
     std::optional<std::string> theme_variant = std::nullopt;
     bool pointer_visible = true;
     int target_frame_rate = DEFAULT_TARGET_FRAME_RATE;
+    std::optional<bool> vsync = std::nullopt;
 
     Program(const std::string& name,
             Display& display,

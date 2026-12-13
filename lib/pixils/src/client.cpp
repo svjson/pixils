@@ -16,11 +16,13 @@
 
 #include <SDL3/SDL_blendmode.h>
 #include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_pixels.h>
 #include <SDL3/SDL_render.h>
 #include <SDL3/SDL_surface.h>
 #include <SDL3/SDL_timer.h>
+#include <SDL3/SDL_video.h>
 #include <algorithm>
 #include <chrono>
 #include <iostream>
@@ -35,24 +37,11 @@
 
 namespace Pixils
 {
-  long long now()
-  {
-    auto now = std::chrono::steady_clock::now();
-    return std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch())
-      .count();
-  }
-
   using StatsClock = std::chrono::steady_clock;
 
   double elapsed_ms(StatsClock::time_point start, StatsClock::time_point end)
   {
     return std::chrono::duration<double, std::milli>(end - start).count();
-  }
-
-  int frame_budget_ms(const Program& program)
-  {
-    if (program.target_frame_rate <= 0) return 0;
-    return std::max(1, 1000 / program.target_frame_rate);
   }
 
   Client::Client(Roo::Runtime& roo_runtime, RenderContext& ctx, bool init_mode)
@@ -70,6 +59,12 @@ namespace Pixils
     if (init_mode)
     {
       this->program = &Pixils::load_program(roo_runtime, session);
+      if (this->program->vsync && !SDL_GetHint(SDL_HINT_RENDER_VSYNC) &&
+          !SDL_SetRenderVSync(ctx.renderer,
+                              *this->program->vsync ? 1 : SDL_RENDERER_VSYNC_DISABLED))
+      {
+        std::cerr << "Warning: Could not set VSync: " << SDL_GetError() << std::endl;
+      }
       if (this->program->pointer_visible)
         SDL_ShowCursor();
       else
@@ -140,7 +135,7 @@ namespace Pixils
 
     while (!quit)
     {
-      long long frame_start = now();
+      auto frame_start = StatsClock::now();
 
       ctx.begin_frame(program->get_display());
 
@@ -264,22 +259,28 @@ namespace Pixils
         render_stats_overlay();
       }
 
+      auto present_start = StatsClock::now();
       ctx.finalize_frame();
-
-      long long pacing_start = now();
-      int target_frame_ms = frame_budget_ms(*program);
-      long long frame_elapsed_ms = now() - frame_start;
-      if (target_frame_ms > 0 && frame_elapsed_ms < target_frame_ms)
-      {
-        SDL_Delay(static_cast<Uint32>(target_frame_ms - frame_elapsed_ms));
-      }
-      last_pacing_wait_ms = static_cast<double>(now() - pacing_start);
-
-      last_frame_time_ms = now() - frame_start;
-      last_frame_rate = last_frame_time_ms > 0 ? 1000.0 / last_frame_time_ms : 0.0;
+      last_present_time_ms = elapsed_ms(present_start, StatsClock::now());
 
       session.process_messages();
       quit = quit || session.quit_requested;
+
+      auto pacing_start = StatsClock::now();
+      if (program->target_frame_rate > 0)
+      {
+        auto frame_budget = std::chrono::duration<double>(1.0 / program->target_frame_rate);
+        auto remaining = frame_budget - (pacing_start - frame_start);
+        if (remaining > std::chrono::duration<double>::zero())
+        {
+          auto nanoseconds = std::chrono::duration_cast<std::chrono::nanoseconds>(remaining);
+          SDL_DelayPrecise(static_cast<Uint64>(nanoseconds.count()));
+        }
+      }
+      last_pacing_wait_ms = elapsed_ms(pacing_start, StatsClock::now());
+
+      last_frame_time_ms = elapsed_ms(frame_start, StatsClock::now());
+      last_frame_rate = last_frame_time_ms > 0 ? 1000.0 / last_frame_time_ms : 0.0;
     }
   }
 
@@ -301,10 +302,27 @@ namespace Pixils
     lines.push_back(std::string("Limit ") + (program->target_frame_rate > 0
                                                ? std::to_string(program->target_frame_rate)
                                                : std::string("-")));
-    lines.push_back("Frame " + std::to_string(last_frame_time_ms) + " ms");
+    lines.push_back(fixed_line("Frame", last_frame_time_ms, 2) + " ms");
     lines.push_back(fixed_line("Update", last_update_time_ms, 2) + " ms");
     lines.push_back(fixed_line("Render", last_render_time_ms, 2) + " ms");
+    lines.push_back(fixed_line("Present", last_present_time_ms, 2) + " ms");
     lines.push_back(fixed_line("Wait", last_pacing_wait_ms, 1) + " ms");
+
+    const char* renderer_name = SDL_GetRendererName(ctx.renderer);
+    lines.push_back(std::string("Renderer ") + (renderer_name ? renderer_name : "unknown"));
+
+    int vsync = SDL_RENDERER_VSYNC_DISABLED;
+    if (SDL_GetRenderVSync(ctx.renderer, &vsync))
+      lines.push_back(std::string("VSync ") + std::to_string(vsync));
+    else
+      lines.push_back("VSync unknown");
+
+    SDL_DisplayID display = SDL_GetDisplayForWindow(ctx.window);
+    const SDL_DisplayMode* mode = display ? SDL_GetCurrentDisplayMode(display) : nullptr;
+    if (mode && mode->refresh_rate > 0)
+      lines.push_back(fixed_line("Refresh", mode->refresh_rate, 1) + " Hz");
+    else
+      lines.push_back("Refresh unknown");
 
     int content_width = 0;
     int content_height = 0;

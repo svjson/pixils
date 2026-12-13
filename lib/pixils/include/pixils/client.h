@@ -54,10 +54,11 @@ namespace Pixils
     std::unique_ptr<ConsoleOverlay> console = nullptr;
     std::unique_ptr<Text::Renderer> stats_text_renderer = nullptr;
     bool stats_overlay_visible = false;
-    int last_frame_time_ms = 0;
+    double last_frame_time_ms = 0.0;
     double last_frame_rate = 0.0;
     double last_update_time_ms = 0.0;
     double last_render_time_ms = 0.0;
+    double last_present_time_ms = 0.0;
     double last_pacing_wait_ms = 0.0;
     std::map<UI::SystemCursor, SDL_Cursor*> cursor_cache;
     std::map<std::string, SDL_Cursor*> image_cursor_cache;

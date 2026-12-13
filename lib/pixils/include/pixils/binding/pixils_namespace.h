@@ -277,7 +277,10 @@ namespace Pixils::Script
      * symbol or a vector of theme symbols composed in order;
      * `:theme-variant` selects a keyword or symbol variant. `:pointer :off`
      * hides the pointer. `:target-frame-rate` controls frame pacing, with 0
-     * disabling the frame-rate limit.
+     * disabling the frame-rate limit. `:vsync` requests synchronized
+     * presentation when the renderer supports it; when omitted, Pixils leaves
+     * SDL's renderer setting unchanged. The `SDL_RENDER_VSYNC` environment hint
+     * overrides `:vsync`. Frame pacing remains active independently.
      *
      * The resulting program is registered in `pixils/programs` under its
      * literal symbol name.
@@ -291,13 +294,14 @@ namespace Pixils::Script
      *    :initial-mode 'game/root
      *    :theme ['pixils/windows-3 'game/layout]
      *    :theme-variant :dark
+     *    :vsync true
      *    :target-frame-rate 60})
      * @endcode
      *
      * | Arg        | Description                                        |
      * | ---------- | -------------------------------------------------- |
      * | name       | Literal symbol naming the program.                 |
-     * | definition | Display, initial mode, theme, pointer, and pacing. |
+     * | definition | Display, initial mode, theme, pointer, VSync, and pacing. |
      *
      * @return `nil` after registering the program.
      */
