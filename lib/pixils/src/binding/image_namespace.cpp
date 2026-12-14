@@ -1,3 +1,4 @@
+#include <pixils/asset/image_file.h>
 #include <pixils/asset/registry.h>
 #include <pixils/binding/image_namespace.h>
 #include <pixils/binding/pixils_namespace.h>
@@ -15,6 +16,7 @@
 #include <cstdint>
 #include <optional>
 #include <roo/host/schema.h>
+#include <roo/io/file_system.h>
 #include <roo/runtime/dict.h>
 #include <roo/runtime/seq.h>
 #include <vector>
@@ -339,6 +341,58 @@ namespace Pixils::Script
         ImageTrace::trace_alpha_mask(alpha, source.w, source.h, trace_opts));
     }
 
+    FUNC_IMPL(ImageWriteFileBang,
+              MULTI_SIG((FN_ARGS((&Roo::Type::KEYWORD), (&Roo::Type::STRING)),
+                         EXEC_DISPATCH(&ImageWriteFileBang::exec_write_file)),
+                        (FN_ARGS((&Roo::Type::KEYWORD), (&Roo::Type::MAP)),
+                         EXEC_DISPATCH(&ImageWriteFileBang::exec_write_file))));
+
+    EXEC_BODY(ImageWriteFileBang, exec_write_file)
+    {
+      std::string path;
+      std::optional<Asset::ImageFile::Format> format;
+      if (args[1]->type == Roo::Value::Type::STRING)
+      {
+        path = args[1]->str();
+      }
+      else
+      {
+        static Roo::MapSchema opts_schema({{"path", &Roo::Type::STRING}},
+                                          {{"format", &Roo::Type::KEYWORD}});
+        for (const auto& key : Roo::Dict::map_string_keys(*args[1]))
+        {
+          if (key != "path" && key != "format")
+            throw Roo::TypeError("write-file!: unknown option :" + key);
+        }
+        auto opts = opts_schema.bind(ctx, *args[1]);
+        path = opts.str("path");
+        if (opts.contains("format"))
+        {
+          auto selected = opts.val("format");
+          if (!selected || selected->type != Roo::Value::Type::KEYWORD)
+            throw Roo::TypeError("write-file!: :format must be a keyword");
+          if (selected->str() == "png") format = Asset::ImageFile::Format::PNG;
+          else if (selected->str() == "bmp") format = Asset::ImageFile::Format::BMP;
+          else if (selected->str() == "jpeg") format = Asset::ImageFile::Format::JPEG;
+          else throw Roo::TypeError("write-file!: unsupported image format: " +
+                                    selected->to_string());
+        }
+      }
+      if (path.empty()) throw Roo::TypeError("write-file!: :path must not be empty");
+
+      auto [bundle_id, asset_id] = args[0]->qual();
+      if (bundle_id.empty() || asset_id.empty())
+        throw Roo::TypeError("write-file!: image resource must be a qualified keyword");
+
+      RenderContext& rc = Roo::obj<RenderContext>(*ctx.lookup(ID__PIXILS__RENDER_CONTEXT));
+      Asset::ImageFile::write(rc,
+                              bundle_id,
+                              asset_id,
+                              ctx.file_system().absolute_path(path),
+                              format);
+      return Roo::Constant::NIL;
+    }
+
   } // namespace Function
 
   ImageNamespace::ImageNamespace()
@@ -349,6 +403,7 @@ namespace Pixils::Script
     values.emplace(FN__RECT, Function::ImageRect::make());
     values.emplace(FN__SIZE, Function::ImageSize::make());
     values.emplace(FN__TRACE_POLYGONS, Function::ImageTracePolygons::make());
+    values.emplace(FN__WRITE_FILE_BANG, Function::ImageWriteFileBang::make());
     values.emplace(FN__WIDTH, Function::ImageWidth::make());
   }
 } // namespace Pixils::Script

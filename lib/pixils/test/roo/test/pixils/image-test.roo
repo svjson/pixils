@@ -1,0 +1,24 @@
+(ns pixils.image-test
+  (:require proof.core
+            proof.fixture
+            [proof.fixture.tmp-dir :as tmp]
+            [pixils.test :as px]
+            [roo.io :as io]))
+
+(deftest write-file!/exports-generated-image-without-cached-readback
+  [tmp-dir]
+  (let [app (px/make-app {:package-root "../.."
+                          :buffer-width 8
+                          :buffer-height 8})]
+    (px/eval! app "(pixils/defbundle-dynamic exports)")
+    (px/eval! app
+              "(pixils.resource/create-image! :exports/brick
+                 {:size {:w 4 :h 4} :readback? false}
+                 (fn [] (pixils.render/rect! {:x 0 :y 0 :w 4 :h 4}
+                                             {:fill true :color {:r 255 :g 0 :b 0}})))")
+    (doseq [extension ["png" "bmp" "jpg"]]
+      (let [path (io/join-path tmp-dir (str "nested/brick." extension))]
+        (is (nil? (px/eval! app
+                           (str "(pixils.image/write-file! :exports/brick {:path \""
+                                path "\"})"))))
+        (is (io/exists? path))))))

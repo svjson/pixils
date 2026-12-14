@@ -2175,6 +2175,7 @@ Accepts the same `:font` and `:scale` options as `text!`.
 | `height` | Return the height of an image resource. Args: qualified keyword `:bundle/id`. |
 | `rect`   | Return a rect for an image resource. Args: qualified keyword `:bundle/id`, optional point offset used as the rect's `:x` and `:y`. |
 | `trace-polygons` | Trace contour polygons from image alpha. Args: qualified keyword `:bundle/id`, optional opts `{:source rect :alpha-threshold N :edge :outer/:inner/:boundary :omit-straight-edges [:north/:east/:south/:west]}`. Returns a vector of point vectors in image/source-local coordinates. Omitted source-boundary edges can produce open paths. |
+| `write-file!` | Write an image resource to disk. Args: qualified keyword `:bundle/id`, then a path string or `{:path "out/brick.png" :format :png}`. PNG, BMP, and JPEG are inferred from `.png`, `.bmp`, `.jpg`, or `.jpeg`; `:format` (`:png`, `:bmp`, or `:jpeg`) overrides the extension. Creates parent directories, overwrites existing files, and returns nil. |
 
 ### `pixils.render`
 

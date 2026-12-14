@@ -9,6 +9,7 @@
 #include <optional>
 
 typedef struct SDL_Texture SDL_Texture;
+typedef struct SDL_Renderer SDL_Renderer;
 
 namespace Pixils
 {
@@ -63,6 +64,26 @@ namespace Pixils
   };
 
   Uint8 masked_alpha(Uint8 content, Uint8 mask, ImageMaskPolarity polarity);
+  /**
+   * Read the current render target into an RGBA surface.
+   *
+   * Args:
+   *   renderer: Renderer whose current target supplies the pixels.
+   *   size: Width and height of the area to read.
+   * Returns:
+   *   Newly owned surface, or null on SDL failure.
+   */
+  SDL_Surface* read_render_target_surface(SDL_Renderer* renderer, Dimension size);
+  /**
+   * Read a texture into an RGBA surface while restoring the previous target.
+   *
+   * Args:
+   *   rc: Rendering context that owns the texture's renderer.
+   *   texture: Target texture to read.
+   * Returns:
+   *   Newly owned surface, or null on SDL failure.
+   */
+  SDL_Surface* read_image_surface(RenderContext& rc, SDL_Texture* texture);
   void render_image_spec(RenderContext& rc, SDL_Texture* texture, const ImageDrawSpec& spec);
   void render_masked_image(RenderContext& rc,
                            SDL_Texture* texture,

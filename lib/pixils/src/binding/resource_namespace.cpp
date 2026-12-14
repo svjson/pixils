@@ -6,6 +6,7 @@
 #include <pixils/binding/resource_namespace.h>
 #include <pixils/context.h>
 #include <pixils/geom.h>
+#include <pixils/image_render.h>
 #include <pixils/sdl_render.h>
 
 #include <SDL3/SDL_blendmode.h>
@@ -53,17 +54,6 @@ namespace Pixils::Script
 
       ~RenderTargetGuard() { rc.set_render_target(previous_target); }
     };
-
-    SurfacePtr read_render_target_surface(SDL_Renderer* renderer, Dimension size)
-    {
-      SDL_Rect read_rect{0, 0, size.w, size.h};
-      SDL_Surface* readback = SDL_RenderReadPixels(renderer, &read_rect);
-      if (!readback) return SurfacePtr(nullptr, SDL_DestroySurface);
-
-      SDL_Surface* converted = SDL_ConvertSurface(readback, SDL_PIXELFORMAT_RGBA8888);
-      SDL_DestroySurface(readback);
-      return SurfacePtr(converted, SDL_DestroySurface);
-    }
 
     Runtime::ImageDependency parse_image_dependency(Roo::Context& ctx,
                                                     const std::string& resource_id,
@@ -335,7 +325,8 @@ namespace Pixils::Script
         Roo::sptr_val_v callback_args;
         args[2]->exec().execute(ctx, callback_args);
 
-        if (readback) surface = read_render_target_surface(rc.renderer, size);
+        if (readback)
+          surface.reset(read_render_target_surface(rc.renderer, size));
       }
 
       SDL_Texture* committed_texture = texture.get();
@@ -395,7 +386,7 @@ namespace Pixils::Script
 
         if (update.readback)
         {
-          SurfacePtr surface = read_render_target_surface(rc.renderer, size);
+          SurfacePtr surface(read_render_target_surface(rc.renderer, size), SDL_DestroySurface);
           SDL_Surface* committed_surface = surface.get();
           rc.asset_registry->replace_generated_image_source(bundle_id,
                                                             resource_id,

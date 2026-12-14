@@ -351,6 +351,29 @@ namespace Pixils
     return static_cast<Uint8>((static_cast<unsigned int>(content) * factor + 127) / 255);
   }
 
+  SDL_Surface* read_render_target_surface(SDL_Renderer* renderer, Dimension size)
+  {
+    SDL_Rect read_rect{0, 0, size.w, size.h};
+    SDL_Surface* readback = SDL_RenderReadPixels(renderer, &read_rect);
+    if (!readback) return nullptr;
+
+    SDL_Surface* converted = SDL_ConvertSurface(readback, SDL_PIXELFORMAT_RGBA8888);
+    SDL_DestroySurface(readback);
+    return converted;
+  }
+
+  SDL_Surface* read_image_surface(RenderContext& rc, SDL_Texture* texture)
+  {
+    if (!rc.renderer || !texture) return nullptr;
+
+    int width = 0;
+    int height = 0;
+    if (!get_texture_size(texture, &width, &height)) return nullptr;
+
+    TargetGuard target(rc, texture);
+    return read_render_target_surface(rc.renderer, {width, height});
+  }
+
   void render_image_spec(RenderContext& rc, SDL_Texture* texture, const ImageDrawSpec& spec)
   {
     TextureStateGuard state(texture);

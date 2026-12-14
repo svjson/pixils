@@ -4,6 +4,9 @@
 #include <gtest/gtest.h>
 #include <roo/exception.h>
 #include <sdl3_mock/mock_resources.h>
+#include <filesystem>
+#include <fstream>
+#include <string>
 
 class ImageTest : public BaseFixture
 {
@@ -14,6 +17,50 @@ class ImageTest : public BaseFixture
 class GeneratedImageTest : public RenderFixture
 {
 };
+
+TEST_F(ImageTest, write_file_exports_an_image_and_infers_png)
+{
+  namespace fs = std::filesystem;
+  const fs::path directory = fs::temp_directory_path() / "pixils-image-write-test";
+  const fs::path destination = directory / "nested" / "brick.png";
+  fs::remove_all(directory);
+  SDL3Mock::prepared_surfaces["./brick.png"] = {4, 4};
+  runtime.eval("(pixils/defbundle sprites {:images {:brick \"brick.png\"}})");
+
+  auto result = runtime.eval("(pixils.image/write-file! :sprites/brick \"" +
+                             destination.string() + "\")");
+
+  ASSERT_NE(result, nullptr);
+  EXPECT_EQ(result->type, Roo::Value::Type::NIL);
+  std::ifstream file(destination, std::ios::binary);
+  ASSERT_TRUE(file.good());
+  std::string signature(8, '\0');
+  file.read(signature.data(), signature.size());
+  EXPECT_EQ(signature, "\x89PNG\r\n\x1a\n");
+  fs::remove_all(directory);
+}
+
+TEST_F(ImageTest, write_file_accepts_format_override_and_rejects_unknown_options)
+{
+  namespace fs = std::filesystem;
+  const fs::path directory = fs::temp_directory_path() / "pixils-image-write-options-test";
+  const fs::path destination = directory / "brick.bmp";
+  fs::remove_all(directory);
+  SDL3Mock::prepared_surfaces["./brick.png"] = {2, 2};
+  runtime.eval("(pixils/defbundle sprites {:images {:brick \"brick.png\"}})");
+
+  runtime.eval("(pixils.image/write-file! :sprites/brick {:path \"" +
+               destination.string() + "\" :format :png})");
+  std::ifstream file(destination, std::ios::binary);
+  ASSERT_TRUE(file.good());
+  std::string signature(8, '\0');
+  file.read(signature.data(), signature.size());
+  EXPECT_EQ(signature, "\x89PNG\r\n\x1a\n");
+  EXPECT_THROW(runtime.eval("(pixils.image/write-file! :sprites/brick "
+                            "{:path \"brick.png\" :quality 80})"),
+               Roo::TypeError);
+  fs::remove_all(directory);
+}
 
 TEST_F(ImageTest, image_metadata_functions_load_declared_images_on_demand)
 {

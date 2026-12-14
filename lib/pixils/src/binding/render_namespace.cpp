@@ -90,17 +90,6 @@ namespace Pixils::Script
         ~RenderTargetGuard() { rc.set_render_target(previous_target); }
       };
 
-      SurfacePtr read_render_target_surface(SDL_Renderer* renderer, Dimension size)
-      {
-        SDL_Rect read_rect{0, 0, size.w, size.h};
-        SDL_Surface* readback = SDL_RenderReadPixels(renderer, &read_rect);
-        if (!readback) return SurfacePtr(nullptr, SDL_DestroySurface);
-
-        SDL_Surface* converted = SDL_ConvertSurface(readback, SDL_PIXELFORMAT_RGBA8888);
-        SDL_DestroySurface(readback);
-        return SurfacePtr(converted, SDL_DestroySurface);
-      }
-
       std::pair<std::string, std::string> parse_resource_keyword(const Roo::sptr_val& value)
       {
         auto [bundle_id, resource_id] = value->qual();
@@ -2130,7 +2119,7 @@ namespace Pixils::Script
 
         if (update.readback)
         {
-          SurfacePtr surface = read_render_target_surface(rc.renderer, size);
+          SurfacePtr surface(read_render_target_surface(rc.renderer, size), SDL_DestroySurface);
           SDL_Surface* committed_surface = surface.get();
           rc.asset_registry->replace_generated_image_source(bundle_id,
                                                             resource_id,
