@@ -984,6 +984,45 @@ TEST_F(RenderTest, image_accepts_source_rect)
   EXPECT_EQ(ops[0].rendered_rect.h, 16);
 }
 
+TEST_F(RenderTest, image_sampling_restores_texture_mode)
+{
+  SDL3Mock::prepared_surfaces["./ship.png"] = {16, 8};
+  runtime.eval(R"(
+    (pixils/defbundle sprites {:images {:ship "ship.png"}})
+    (pixils/defmode test-mode {
+      :render (fn [state ctx]
+                (pixils.render/image! :sprites/ship
+                  {:pos {:x 3 :y 4}
+                   :scale 1.5
+                   :sampling :linear}))
+    })
+  )");
+  session.push_mode("test-mode", Roo::Constant::NIL);
+
+  SDL_Texture* texture = render_ctx.asset_registry->get_image("sprites", "ship");
+  ASSERT_NE(texture, nullptr);
+  ASSERT_EQ(texture->scale_mode, SDL_SCALEMODE_NEAREST);
+
+  ASSERT_NO_THROW(session.render_mode());
+
+  ASSERT_EQ(render_target()->render_ops.size(), 1u);
+  EXPECT_EQ(render_target()->render_ops[0].type, RenderOpType::RENDER_COPY);
+  EXPECT_EQ(texture->scale_mode, SDL_SCALEMODE_NEAREST);
+}
+
+TEST_F(RenderTest, image_rejects_unknown_sampling_mode)
+{
+  SDL3Mock::prepared_surfaces["./ship.png"] = {16, 8};
+  runtime.eval("(pixils/defbundle sprites {:images {:ship \"ship.png\"}})");
+
+  EXPECT_THROW(runtime.eval(R"(
+    (pixils.render/image! :sprites/ship
+      {:pos {:x 0 :y 0}
+       :sampling :cubic})
+  )"),
+               Roo::TypeError);
+}
+
 TEST_F(RenderTest, images_draws_supported_entries_as_single_geometry_operation)
 {
   SDL3Mock::prepared_surfaces["./tiles.png"] = {32, 16};
@@ -1013,6 +1052,34 @@ TEST_F(RenderTest, images_draws_supported_entries_as_single_geometry_operation)
   EXPECT_EQ(ops[0].rendered_rect.h, 18);
   EXPECT_EQ(ops[0].vertex_count, 8);
   EXPECT_EQ(ops[0].index_count, 12);
+}
+
+TEST_F(RenderTest, images_separates_entries_with_different_sampling)
+{
+  SDL3Mock::prepared_surfaces["./tiles.png"] = {32, 16};
+  runtime.eval(R"(
+    (pixils/defbundle sprites {:images {:tiles "tiles.png"}})
+    (pixils/defmode test-mode {
+      :render (fn [state ctx]
+                (pixils.render/images! :sprites/tiles
+                  [{:pos {:x 0 :y 0}
+                    :sampling :nearest}
+                   {:pos {:x 12 :y 0}
+                    :sampling :linear}
+                   {:pos {:x 24 :y 0}
+                    :sampling :nearest}]))
+    })
+  )");
+  session.push_mode("test-mode", Roo::Constant::NIL);
+
+  SDL_Texture* texture = render_ctx.asset_registry->get_image("sprites", "tiles");
+  ASSERT_NE(texture, nullptr);
+  ASSERT_NO_THROW(session.render_mode());
+
+  const auto& ops = render_target()->render_ops;
+  ASSERT_EQ(ops.size(), 3u);
+  for (const auto& op : ops) EXPECT_EQ(op.type, RenderOpType::RENDER_GEOMETRY);
+  EXPECT_EQ(texture->scale_mode, SDL_SCALEMODE_NEAREST);
 }
 
 TEST_F(RenderTest, images_falls_back_to_image_rendering_for_rotated_entries)

@@ -43,16 +43,29 @@ namespace Pixils
     struct TextureStateGuard
     {
       SDL_Texture* texture;
+      std::optional<SDL_ScaleMode> previous_sampling = std::nullopt;
 
-      explicit TextureStateGuard(SDL_Texture* value)
+      explicit TextureStateGuard(SDL_Texture* value,
+                                 std::optional<SDL_ScaleMode> sampling = std::nullopt)
         : texture(value)
       {
+        if (texture && sampling)
+        {
+          SDL_ScaleMode previous;
+          if (!SDL_GetTextureScaleMode(texture, &previous) ||
+              !SDL_SetTextureScaleMode(texture, *sampling))
+          {
+            throw std::runtime_error("Failed to set image sampling");
+          }
+          previous_sampling = previous;
+        }
       }
 
       ~TextureStateGuard()
       {
         if (texture)
         {
+          if (previous_sampling) SDL_SetTextureScaleMode(texture, *previous_sampling);
           SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
           SDL_SetTextureAlphaMod(texture, 255);
           SDL_SetTextureColorMod(texture, 255, 255, 255);
@@ -319,7 +332,7 @@ namespace Pixils
                       bool copy_scope)
     {
       if (!texture) return;
-      TextureStateGuard state(texture);
+      TextureStateGuard state(texture, spec.sampling);
       SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
       SDL_SetTextureAlphaMod(texture, spec.alpha);
       if (spec.mask_color)
@@ -376,7 +389,7 @@ namespace Pixils
 
   void render_image_spec(RenderContext& rc, SDL_Texture* texture, const ImageDrawSpec& spec)
   {
-    TextureStateGuard state(texture);
+    TextureStateGuard state(texture, spec.sampling);
     const SDL_Rect* source = spec.source ? &*spec.source : nullptr;
     const std::optional<Rect> previous_clip = rc.current_clip_rect;
     if (spec.entry_clip) rc.set_clip_rect(spec.bounds);

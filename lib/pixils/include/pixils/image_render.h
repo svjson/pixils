@@ -28,6 +28,7 @@ namespace Pixils
     Uint8 alpha = 255;
     std::optional<Color> mask_color = std::nullopt;
     SDL_BlendMode blend_mode = SDL_BLENDMODE_BLEND;
+    std::optional<SDL_ScaleMode> sampling = std::nullopt;
 
     bool geometry_supported() const
     {

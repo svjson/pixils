@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <stdexcept>
 #include <roo/host/schema.h>
 #include <roo/namespace.h>
 #include <roo/runtime/dict.h>
@@ -58,6 +59,7 @@ namespace Pixils::Script
     SHKEY(RASTERIZATION, "rasterization");
     SHKEY(ROTATION, "rotation");
     SHKEY(SCALE, "scale");
+    SHKEY(SAMPLING, "sampling");
     SHKEY(SOURCE, "source");
     SHKEY(STROKE_WIDTH, "stroke-width");
     SHKEY(TARGET, "target");
@@ -119,6 +121,7 @@ namespace Pixils::Script
                dict_contains(value, std::get<std::string>(MapKey::TARGET->value)) ||
                dict_contains(value, std::get<std::string>(MapKey::CLIP_RECT->value)) ||
                dict_contains(value, std::get<std::string>(MapKey::SCALE->value)) ||
+               dict_contains(value, std::get<std::string>(MapKey::SAMPLING->value)) ||
                dict_contains(value, std::get<std::string>(MapKey::SOURCE->value)) ||
                dict_contains(value, std::get<std::string>(MapKey::OPACITY->value)) ||
                dict_contains(value, "mask") ||
@@ -1765,6 +1768,7 @@ namespace Pixils::Script
                                                     {"target", &Roo::Type::ANY},
                                                     {"clip-rect", &HostType::RECT},
                                                     {"scale", &Roo::Type::NUMBER},
+                                                    {"sampling", &Roo::Type::KEYWORD},
                                                     {"opacity", &Roo::Type::NUMBER},
                                                     {"mask", &Roo::Type::MAP},
                                                     {"mask-color", &HostType::COLOR},
@@ -1813,6 +1817,14 @@ namespace Pixils::Script
                                                  static_cast<float>(mask_color->a) / 255.0f));
         }
         SDL_BlendMode blend_mode = render_blend_mode(opts, context, inherited_blend_mode);
+        std::optional<SDL_ScaleMode> sampling = std::nullopt;
+        if (auto value = opts.val("sampling"); value && value->type != Roo::Value::Type::NIL)
+        {
+          const std::string mode = value->str();
+          if (mode == "linear") sampling = SDL_SCALEMODE_LINEAR;
+          else if (mode == "nearest") sampling = SDL_SCALEMODE_NEAREST;
+          else throw Roo::TypeError(context + ": unsupported :sampling: " + mode);
+        }
         std::optional<SDL_Rect> source_rect = std::nullopt;
         if (auto source_value = opts.val(std::get<std::string>(MapKey::SOURCE->value));
             source_value && source_value->type != Roo::Value::Type::NIL)
@@ -1873,7 +1885,8 @@ namespace Pixils::Script
                              flip,
                              alpha,
                              mask_color,
-                             blend_mode};
+                             blend_mode,
+                             sampling};
       }
 
       std::optional<ImageMaskSpec> parse_image_mask(Roo::Context& ctx,
@@ -1973,6 +1986,7 @@ namespace Pixils::Script
         std::vector<float> uv;
         std::vector<int> indices;
         SDL_BlendMode blend_mode = SDL_BLENDMODE_BLEND;
+        std::optional<SDL_ScaleMode> sampling = std::nullopt;
         size_t entries = 0;
 
         bool empty() const { return entries == 0; }
@@ -2041,6 +2055,14 @@ namespace Pixils::Script
         SDLRenderGeometryRawFn render_geometry_raw = sdl_render_geometry_raw_fn();
         if (!render_geometry_raw) return false;
 
+        SDL_ScaleMode previous_sampling;
+        if (batch.sampling &&
+            (!SDL_GetTextureScaleMode(texture, &previous_sampling) ||
+             !SDL_SetTextureScaleMode(texture, *batch.sampling)))
+        {
+          throw std::runtime_error("Failed to set image sampling");
+        }
+
         if (batch.blend_mode != SDL_BLENDMODE_BLEND)
         {
           SDL_SetTextureBlendMode(texture, batch.blend_mode);
@@ -2058,6 +2080,8 @@ namespace Pixils::Script
                                             batch.indices.data(),
                                             static_cast<int>(batch.indices.size()),
                                             static_cast<int>(sizeof(int)));
+
+        if (batch.sampling) SDL_SetTextureScaleMode(texture, previous_sampling);
 
         if (batch.blend_mode != SDL_BLENDMODE_BLEND)
         {
@@ -2276,12 +2300,15 @@ namespace Pixils::Script
           else if (render_geometry_raw && spec->geometry_supported())
           {
             if (!batch.empty() &&
-                (batch.blend_mode != spec->blend_mode || batch_texture != draw_texture))
+                (batch.blend_mode != spec->blend_mode ||
+                 batch.sampling != spec->sampling ||
+                 batch_texture != draw_texture))
             {
               flush_batch();
             }
             batch_texture = draw_texture;
             batch.blend_mode = spec->blend_mode;
+            batch.sampling = spec->sampling;
             append_image_geometry(batch, draw_texture, *spec);
             submitted++;
           }
