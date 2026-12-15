@@ -239,6 +239,9 @@ namespace Pixils
                float scale = 1.0f,
                int line_height = 0);
 
+      /** Replace the borrowed atlas texture used for subsequent draws. */
+      void set_texture(SDL_Texture* texture);
+
       /*!
        * @brief Renders a text string at the specified location of the render
        * target, and with the specified color.

@@ -362,6 +362,7 @@ namespace Pixils::Asset
                                          .generated_images = {},
                                          .loaded = false,
                                          .mutable_bundle = true});
+      if (!deps.images.empty()) image_generation_++;
       return;
     }
     if (!record->second.mutable_bundle)
@@ -393,6 +394,7 @@ namespace Pixils::Asset
 
     upsert_image_dependency(record->second.declaration, dependency);
     record->second.generated_images.erase(dependency.resource_id);
+    image_generation_++;
     if (!record->second.loaded) return;
 
     destroy_image_asset(record->second.bundle, dependency.resource_id);
@@ -431,6 +433,7 @@ namespace Pixils::Asset
     record->second.bundle.images.emplace(resource_id, texture);
     if (surface) record->second.bundle.image_sources.emplace(resource_id, surface);
     record->second.generated_images[resource_id] = {.size = size, .readback = readback};
+    image_generation_++;
   }
 
   Registry::GeneratedImageUpdate Registry::update_generated_image(
@@ -488,6 +491,8 @@ namespace Pixils::Asset
       record->second.bundle.tint_masks.erase(tint_mask);
     }
 
+    image_generation_++;
+
     auto alpha_mask = record->second.bundle.alpha_masks.find(resource_id);
     if (alpha_mask != record->second.bundle.alpha_masks.end())
     {
@@ -531,6 +536,7 @@ namespace Pixils::Asset
       if (tint_mask->second) SDL_DestroyTexture(tint_mask->second);
       record->second.bundle.tint_masks.erase(tint_mask);
     }
+    image_generation_++;
   }
 
   void Registry::remove_image(const std::string& bundle_id, const std::string& resource_id)
@@ -547,6 +553,7 @@ namespace Pixils::Asset
 
     erase_image_dependency(record->second.declaration, resource_id);
     record->second.generated_images.erase(resource_id);
+    image_generation_++;
 
     if (record->second.loaded)
     {
@@ -611,6 +618,7 @@ namespace Pixils::Asset
                                          .generated_images = {},
                                          .loaded = true,
                                          .mutable_bundle = false});
+      image_generation_++;
       return;
     }
 
@@ -621,6 +629,7 @@ namespace Pixils::Asset
     }
     record->second.bundle = std::move(replacement);
     record->second.loaded = true;
+    image_generation_++;
   }
 
   SDL_Texture* Registry::get_image(const std::string& bundle_id, const std::string& asset_id)

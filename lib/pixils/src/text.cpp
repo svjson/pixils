@@ -603,6 +603,11 @@ namespace Pixils
     {
     }
 
+    void Renderer::set_texture(SDL_Texture* texture)
+    {
+      font = texture;
+    }
+
     void Renderer::set_alt_color(const SDL_Color& color)
     {
       this->alt_color = color;
@@ -619,6 +624,7 @@ namespace Pixils
                                int y,
                                const SDL_Color& color)
     {
+      if (!font) return;
       float cursor_x = static_cast<float>(x);
       SDL_Rect cursor;
       cursor.y = y;

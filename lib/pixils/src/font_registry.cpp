@@ -1,5 +1,6 @@
 
 #include <pixils/font_registry.h>
+#include <pixils/asset/registry.h>
 #include <pixils/sdl_render.h>
 
 #include <SDL3/SDL_pixels.h>
@@ -261,13 +262,20 @@ namespace Pixils
     if (owned_texture) SDL_DestroyTexture(owned_texture);
   }
 
+  FontRegistry::FontRegistry(Asset::Registry* assets)
+    : assets(assets)
+  {
+  }
+
   void FontRegistry::register_font(const std::string& key,
                                    SDL_Texture* texture,
                                    SDL_Texture* tint_texture,
                                    Text::FontMap map,
                                    Text::FontDefinition definition,
                                    int spacing,
-                                   int line_height)
+                                   int line_height,
+                                   const std::string& atlas_bundle,
+                                   const std::string& atlas_id)
   {
     fonts[key] = std::make_unique<BitmapFont>(texture,
                                               tint_texture,
@@ -275,6 +283,8 @@ namespace Pixils
                                               std::move(definition),
                                               spacing,
                                               line_height);
+    fonts[key]->atlas_bundle = atlas_bundle;
+    fonts[key]->atlas_id = atlas_id;
     generation_++;
   }
 
@@ -341,7 +351,21 @@ namespace Pixils
   BitmapFont* FontRegistry::get_font(const std::string& key)
   {
     auto it = fonts.find(key);
-    return it != fonts.end() ? it->second.get() : nullptr;
+    if (it == fonts.end()) return nullptr;
+    BitmapFont* font = it->second.get();
+    if (assets && !font->atlas_bundle.empty())
+    {
+      SDL_Texture* texture = assets->get_image(font->atlas_bundle, font->atlas_id);
+      SDL_Texture* tint = assets->get_tint_mask(font->atlas_bundle, font->atlas_id);
+      font->renderer.set_texture(texture);
+      font->tint_renderer.set_texture(tint ? tint : texture);
+    }
+    return font;
+  }
+
+  void FontRegistry::remove_font(const std::string& key)
+  {
+    if (fonts.erase(key) > 0) generation_++;
   }
 
   bool FontRegistry::has_font(const std::string& key) const
@@ -351,7 +375,7 @@ namespace Pixils
 
   std::uint64_t FontRegistry::generation() const
   {
-    return generation_;
+    return generation_ + (assets ? assets->image_generation() : 0);
   }
 
 } // namespace Pixils

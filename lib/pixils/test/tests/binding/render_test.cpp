@@ -2427,6 +2427,123 @@ TEST_F(RenderTest, deffont_replaces_existing_font_definition)
   EXPECT_EQ(w->num().get_int(), 8);
 }
 
+TEST_F(RenderTest, runtime_font_creation_replaces_and_removes_definition)
+{
+  SDL3Mock::prepared_surfaces["./font.png"] = {16, 8};
+  runtime.eval(R"(
+    (pixils.resource/create-bundle! :fonts {:images {:atlas "font.png"}})
+    (pixils.font/create! :font/test
+      {:type :bitmap
+       :resource :fonts/atlas
+       :spacing 0
+       :glyphs {"A" {:x 0 :y 0 :w 8 :h 8}}})
+  )");
+
+  auto first = runtime.eval(R"((pixils.render/text-size "A" {:font :font/test}))");
+  EXPECT_EQ(Roo::Dict::get_property(first, Roo::keyword("w"))->num().get_int(), 8);
+  const auto generation = render_ctx.font_registry->generation();
+
+  runtime.eval(R"(
+    (pixils.font/create! :font/test
+      {:type :bitmap
+       :resource :fonts/atlas
+       :spacing 0
+       :glyphs {"A" {:x 0 :y 0 :w 4 :h 8}}})
+  )");
+  auto second = runtime.eval(R"((pixils.render/text-size "A" {:font :font/test}))");
+  EXPECT_EQ(Roo::Dict::get_property(second, Roo::keyword("w"))->num().get_int(), 4);
+  EXPECT_GT(render_ctx.font_registry->generation(), generation);
+
+  runtime.eval("(pixils.font/remove! :font/test)");
+  EXPECT_EQ(runtime.eval(R"((pixils.render/text-size "A" {:font :font/test}))")->type,
+            Roo::Value::Type::NIL);
+}
+
+TEST_F(RenderTest, runtime_font_tracks_replaced_and_removed_atlas)
+{
+  SDL3Mock::prepared_surfaces["./font.png"] = {8, 8};
+  SDL3Mock::prepared_surfaces["./replacement.png"] = {8, 8};
+  runtime.eval(R"(
+    (pixils.resource/create-bundle! :fonts {:images {:atlas "font.png"}})
+    (pixils.font/create! :font/test
+      {:type :bitmap
+       :resource :fonts/atlas
+       :glyphs {"A" {:x 0 :y 0 :w 8 :h 8}}})
+    (pixils/defmode test-mode
+      {:render (fn [state ctx]
+                 (pixils.render/text! "A" {:x 0 :y 0}
+                                      {:font :font/test
+                                       :color {:r 200 :g 40 :b 60}}))})
+  )");
+  session.push_mode("test-mode", Roo::Constant::NIL);
+
+  SDL_Texture* first = render_ctx.asset_registry->get_image("fonts", "atlas");
+  SDL_Texture* first_tint = render_ctx.asset_registry->get_tint_mask("fonts", "atlas");
+  const auto generation = render_ctx.font_registry->generation();
+  runtime.eval("(pixils.resource/add-image! :fonts/atlas \"replacement.png\")");
+  SDL_Texture* replacement = render_ctx.asset_registry->get_image("fonts", "atlas");
+  SDL_Texture* replacement_tint =
+    render_ctx.asset_registry->get_tint_mask("fonts", "atlas");
+  ASSERT_NE(first, replacement);
+  ASSERT_NE(first_tint, replacement_tint);
+  EXPECT_GT(render_ctx.font_registry->generation(), generation);
+  ASSERT_NO_THROW(session.render_mode());
+  ASSERT_FALSE(render_target()->render_ops.empty());
+  EXPECT_EQ(render_target()->render_ops.back().rendered_texture, replacement_tint);
+
+  runtime.eval("(pixils.resource/remove-image! :fonts/atlas)");
+  auto missing_atlas_size =
+    runtime.eval(R"((pixils.render/text-size "A" {:font :font/test}))");
+  EXPECT_EQ(Roo::Dict::get_property(missing_atlas_size, Roo::keyword("w"))
+              ->num()
+              .get_int(),
+            9);
+  render_target()->render_ops.clear();
+  ASSERT_NO_THROW(session.render_mode());
+  EXPECT_TRUE(render_target()->render_ops.empty());
+  runtime.eval("(pixils.resource/add-image! :fonts/atlas \"font.png\")");
+  EXPECT_NE(runtime.eval(R"((pixils.render/text-size "A" {:font :font/test}))")->type,
+            Roo::Value::Type::NIL);
+}
+
+TEST_F(RenderTest, runtime_font_tracks_replaced_generated_atlas)
+{
+  runtime.eval(R"(
+    (pixils/defbundle-dynamic fonts)
+    (pixils.resource/create-image!
+      :fonts/atlas {:size {:w 8 :h 8}}
+      (fn []
+        (pixils.render/rect! {:x 0 :y 0 :w 8 :h 8}
+                             {:fill true :color {:r 255 :g 255 :b 255}})))
+    (pixils.font/create! :font/test
+      {:type :bitmap
+       :resource :fonts/atlas
+       :glyphs {"A" {:x 0 :y 0 :w 8 :h 8}}})
+    (pixils/defmode test-mode
+      {:render (fn [state ctx]
+                 (pixils.render/text! "A" {:x 0 :y 0}
+                                      {:font :font/test}))})
+  )");
+  session.push_mode("test-mode", Roo::Constant::NIL);
+  SDL_Texture* first = render_ctx.asset_registry->get_image("fonts", "atlas");
+  const auto generation = render_ctx.font_registry->generation();
+
+  runtime.eval(R"(
+    (pixils.resource/create-image!
+      :fonts/atlas {:size {:w 8 :h 8}}
+      (fn []
+        (pixils.render/rect! {:x 0 :y 0 :w 8 :h 8}
+                             {:fill true :color {:r 0 :g 0 :b 255}})))
+  )");
+  SDL_Texture* replacement = render_ctx.asset_registry->get_image("fonts", "atlas");
+  ASSERT_NE(first, replacement);
+  EXPECT_GT(render_ctx.font_registry->generation(), generation);
+
+  ASSERT_NO_THROW(session.render_mode());
+  ASSERT_FALSE(render_target()->render_ops.empty());
+  EXPECT_EQ(render_target()->render_ops.back().rendered_texture, replacement);
+}
+
 TEST_F(RenderTest, text_size_ignores_inline_toggle_markers)
 {
   SDL3Mock::prepared_surfaces["./font.png"] = {8, 8};

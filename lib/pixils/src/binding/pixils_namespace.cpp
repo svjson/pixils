@@ -17,6 +17,7 @@
 #include <pixils/font_registry.h>
 #include <pixils/frame_events.h>
 #include <pixils/runtime/mode.h>
+#include <pixils/binding/font_namespace.h>
 #include <pixils/runtime/state.h>
 #include <pixils/runtime/view.h>
 #include <pixils/ui/view_geometry.h>
@@ -272,182 +273,15 @@ namespace Pixils::Script
 
     SFORM_LOWER_IMPL(DefFontForm)
     {
-      static Roo::MapSchema font_map_schema({},
-                                            {{"type", &Roo::Type::KEYWORD},
-                                             {"resource", &Roo::Type::KEYWORD},
-                                             {"size", &Roo::Type::NUMBER},
-                                             {"spacing", &Roo::Type::NUMBER},
-                                             {"line-height", &Roo::Type::NUMBER},
-                                             {"baseline", &Roo::Type::NUMBER},
-                                             {"styles", &Roo::Type::MAP},
-                                             {"glyphs", &Roo::Type::MAP}});
-
       std::string font_name =
         Roo::exec(*ctx.ctx, *Roo::lower_literal(ctx, ast_node->get_children()[1]))->str();
       if (font_name.find('/') == std::string::npos)
       {
         font_name = "font/" + font_name;
       }
-      std::map<char32_t, SDL_Rect> glyph_map;
       auto font_def_map = Roo::exec(*ctx.ctx, *lower_expr(ctx, ast_node->get_children()[2]));
 
-      auto opts = font_map_schema.bind(*ctx.ctx, *font_def_map);
-      auto type = opts.str("type", "bitmap");
-      if (type != "bitmap" && type != "ttf")
-      {
-        throw Roo::InvocationException("Invalid font type: " + type);
-      }
-      auto resource_key = opts.val("resource");
-      if (resource_key->type != Roo::Value::Type::KEYWORD)
-      {
-        throw Roo::TypeError("Invalid resource key: " + resource_key->to_string());
-      }
-      int spacing = opts.i32("spacing", 1);
-      int line_height = opts.i32("line-height", 0);
-      Text::FontDefinition font_definition;
-      const bool has_explicit_baseline = opts.contains("baseline");
-      font_definition.baseline = opts.i32("baseline", 0);
-
-      if (opts.contains("styles"))
-      {
-        auto styles_value = opts.val("styles");
-        if (styles_value->type != Roo::Value::Type::MAP)
-        {
-          throw Roo::TypeError("Font :styles must be a map");
-        }
-
-        auto underline_value =
-          Roo::Dict::get_property(styles_value, Roo::keyword("underline"));
-        if (underline_value && underline_value->type != Roo::Value::Type::NIL)
-        {
-          if (underline_value->type != Roo::Value::Type::MAP)
-          {
-            throw Roo::TypeError("Font :styles :underline must be a map");
-          }
-
-          static Roo::MapSchema underline_schema(
-            {},
-            {{"offset", &Roo::Type::NUMBER}, {"thickness", &Roo::Type::NUMBER}});
-          auto underline_opts = underline_schema.bind(*ctx.ctx, *underline_value);
-          font_definition.underline =
-            Text::UnderlineMetrics{.offset = underline_opts.i32("offset", 0),
-                                   .thickness = underline_opts.i32("thickness", 1)};
-        }
-      }
-
-      RenderContext& rc =
-        Roo::obj<RenderContext>(*ctx.ctx->lookup(ID__PIXILS__RENDER_CONTEXT));
-
-      auto [bundle_key, resource_id] = resource_key->qual();
-
-      if (type == "ttf")
-      {
-        int size = opts.i32("size", line_height > 0 ? line_height : 16);
-        auto font_path = rc.asset_registry->get_font_path(bundle_key, resource_id);
-        const Assets::EmbeddedAsset* embedded_font =
-          font_path ? nullptr
-                    : rc.asset_registry->get_embedded_font(bundle_key, resource_id);
-        if (!font_path && !embedded_font)
-        {
-          throw Roo::InvocationException("Unknown font resource: " +
-                                         resource_key->to_string());
-        }
-        if (!rc.renderer)
-        {
-          return std::make_unique<Roo::ExecNode>(Roo::Constant::NIL);
-        }
-
-        bool registered =
-          font_path ? rc.font_registry->register_ttf_font(font_name,
-                                                          rc.renderer,
-                                                          *font_path,
-                                                          size,
-                                                          font_definition,
-                                                          spacing,
-                                                          line_height,
-                                                          !has_explicit_baseline)
-                    : rc.font_registry->register_ttf_font_data(font_name,
-                                                               rc.renderer,
-                                                               embedded_font->data,
-                                                               embedded_font->size,
-                                                               size,
-                                                               font_definition,
-                                                               spacing,
-                                                               line_height,
-                                                               !has_explicit_baseline);
-        if (!registered)
-        {
-          throw Roo::InvocationException("Could not load TTF font: " +
-                                         resource_key->to_string());
-        }
-
-        return std::make_unique<Roo::ExecNode>(Roo::Constant::NIL);
-      }
-
-      auto glyphs = opts.val("glyphs");
-      if (glyphs->type == Roo::Value::Type::MAP)
-      {
-        for (auto& ch : Roo::Dict::keys(*glyphs))
-        {
-          char32_t glyph_char;
-          switch (ch->type)
-          {
-          case Roo::Value::Type::CHAR:
-            glyph_char = ch->ch();
-            break;
-          case Roo::Value::Type::STRING:
-          case Roo::Value::Type::KEYWORD:
-          case Roo::Value::Type::SYMBOL:
-          {
-            std::string ch_val = ch->str();
-            if (ch_val.size() != 1)
-            {
-              throw new Roo::TypeError("Invalid font glyph: " + ch->to_string());
-            }
-            glyph_char = ch_val.at(0);
-            break;
-          }
-
-          default:
-            throw new Roo::TypeError("Invalid font glyph: " + ch->to_string());
-          }
-
-          auto rect_val = Roo::Dict::get_property(glyphs, ch);
-          auto glyphc = HostType::RECT.coerce(*ctx.ctx, rect_val);
-
-          if (!glyphc.success)
-          {
-            throw new Roo::TypeError("Invalid source rect for glyph " + ch->to_string() +
-                                     ": " + rect_val->to_string());
-          }
-
-          glyph_map.emplace(
-            glyph_char,
-            glyphc.result->adapter<RectAdapter>().get_object().to_SDL_rect());
-        }
-      }
-
-      if (!has_explicit_baseline)
-      {
-        int inferred_height = line_height;
-        for (const auto& [_, rect] : glyph_map)
-        {
-          inferred_height = std::max(inferred_height, rect.h);
-        }
-        font_definition.baseline = std::max(0, inferred_height - 1);
-      }
-
-      SDL_Texture* resource_texture = rc.asset_registry->get_image(bundle_key, resource_id);
-      SDL_Texture* tint_texture = rc.asset_registry->get_tint_mask(bundle_key, resource_id);
-
-      rc.font_registry->register_font(font_name,
-                                      resource_texture,
-                                      tint_texture,
-                                      Text::FontMap(glyph_map),
-                                      font_definition,
-                                      spacing,
-                                      line_height);
-
+      Pixils::Script::create_font(*ctx.ctx, font_name, font_def_map);
       return std::make_unique<Roo::ExecNode>(Roo::Constant::NIL);
     }
 

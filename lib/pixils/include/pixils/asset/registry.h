@@ -8,6 +8,7 @@
 #include <pixils/runtime/mode.h>
 
 #include <optional>
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -35,6 +36,7 @@ namespace Pixils::Asset
     };
 
     Loader loader;
+    std::uint64_t image_generation_ = 1;
 
     std::unordered_map<std::string, BundleRecord> bundles;
     std::unordered_map<std::string,
@@ -44,6 +46,9 @@ namespace Pixils::Asset
    public:
     Registry(RenderContext& ctx, std::string base_path = "");
     ~Registry();
+
+    /** Version of image resources for consumers that cache image-dependent data. */
+    std::uint64_t image_generation() const { return image_generation_; }
 
     bool is_loaded(const std::string& bundle_id);
     bool is_dynamic_bundle(const std::string& bundle_id) const;

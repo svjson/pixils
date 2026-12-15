@@ -13,6 +13,8 @@ typedef struct SDL_Renderer SDL_Renderer;
 
 namespace Pixils
 {
+  namespace Asset { class Registry; }
+
   /**
    * Owns a bitmap font: the glyph map and the renderer that uses it.
    *
@@ -26,6 +28,8 @@ namespace Pixils
     Text::Renderer renderer;
     Text::Renderer tint_renderer;
     SDL_Texture* owned_texture = nullptr;
+    std::string atlas_bundle;
+    std::string atlas_id;
 
     BitmapFont(SDL_Texture* texture,
                SDL_Texture* tint_texture,
@@ -53,16 +57,22 @@ namespace Pixils
   class FontRegistry
   {
     std::unordered_map<std::string, std::unique_ptr<BitmapFont>> fonts;
+    Asset::Registry* assets = nullptr;
     std::uint64_t generation_ = 1;
 
    public:
+    /** Use the current asset registry to resolve bitmap atlas textures. */
+    explicit FontRegistry(Asset::Registry* assets = nullptr);
+
     void register_font(const std::string& key,
                        SDL_Texture* texture,
                        SDL_Texture* tint_texture,
                        Text::FontMap map,
                        Text::FontDefinition definition = {},
                        int spacing = 1,
-                       int line_height = 0);
+                       int line_height = 0,
+                       const std::string& atlas_bundle = "",
+                       const std::string& atlas_id = "");
 
     bool register_ttf_font(const std::string& key,
                            SDL_Renderer* renderer,
@@ -84,6 +94,8 @@ namespace Pixils
                                 bool infer_baseline = true);
 
     BitmapFont* get_font(const std::string& key);
+    /** Remove a definition and invalidate font-dependent layout caches. */
+    void remove_font(const std::string& key);
     bool has_font(const std::string& key) const;
     std::uint64_t generation() const;
   };

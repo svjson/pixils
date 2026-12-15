@@ -20,7 +20,8 @@ namespace
       auto package_context = std::make_unique<Pixils::RenderContext>();
       package_context->asset_registry =
         std::make_unique<Pixils::Asset::Registry>(*package_context);
-      package_context->font_registry = std::make_unique<Pixils::FontRegistry>();
+      package_context->font_registry =
+        std::make_unique<Pixils::FontRegistry>(package_context->asset_registry.get());
 
       auto namespaces = Pixils::make_roo_native_namespaces(std::move(package_context));
       for (auto& ns : namespaces)

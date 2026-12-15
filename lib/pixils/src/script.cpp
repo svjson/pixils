@@ -5,6 +5,7 @@
 #include <pixils/binding/audio_namespace.h>
 #include <pixils/binding/clipboard_namespace.h>
 #include <pixils/binding/color_namespace.h>
+#include <pixils/binding/font_namespace.h>
 #include <pixils/binding/image_namespace.h>
 #include <pixils/binding/keyboard_namespace.h>
 #include <pixils/binding/line_namespace.h>
@@ -73,6 +74,7 @@ namespace Pixils
       std::vector<std::unique_ptr<Roo::Namespace>> namespaces;
       namespaces.push_back(std::move(pixils_namespace));
       namespaces.push_back(std::make_unique<Pixils::Script::ResourceNamespace>());
+      namespaces.push_back(std::make_unique<Pixils::Script::FontNamespace>());
       namespaces.push_back(std::make_unique<Pixils::Script::AudioNamespace>());
       namespaces.push_back(std::make_unique<Pixils::Script::ClipboardNamespace>());
       namespaces.push_back(std::make_unique<Pixils::Script::ColorNamespace>());
@@ -138,7 +140,7 @@ namespace Pixils
     install_native_namespaces(ctx, rtconfig);
 
     ctx.asset_registry = std::make_unique<Asset::Registry>(ctx, rtconfig.asset_base_path);
-    ctx.font_registry = std::make_unique<FontRegistry>();
+    ctx.font_registry = std::make_unique<FontRegistry>(ctx.asset_registry.get());
     if (ctx.renderer)
     {
       ctx.asset_registry->load_embedded_assets();
@@ -190,7 +192,7 @@ namespace Pixils
     install_native_namespaces(ctx, rtconfig);
 
     ctx.asset_registry = std::make_unique<Asset::Registry>(ctx, rtconfig.asset_base_path);
-    ctx.font_registry = std::make_unique<FontRegistry>();
+    ctx.font_registry = std::make_unique<FontRegistry>(ctx.asset_registry.get());
     if (ctx.renderer)
     {
       ctx.asset_registry->load_embedded_assets();
