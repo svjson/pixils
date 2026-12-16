@@ -4,7 +4,12 @@
  :dependencies {proof "0.1.0"
                 pixils-runner {:path "../../lib/pixils-runner"}
                 pixils-test {:path "../../lib/pixils-test"}}
+ :run pixils-runner
  :load-roots ["src"]
  :namespace-roots {spaceshooter ["src" "test"]}
- :config {proof {:test-roots ["test"]}}
+ :config {proof {:test-roots ["test"]}
+          rooc {:profiles {:release {:build-type :release
+                                    :output-dir "dist"
+                                    :resources [{:path "assets"
+                                                 :storage :disk}]}}}}
  :entry-points [spaceshooter.core]}
