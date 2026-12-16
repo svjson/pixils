@@ -341,7 +341,7 @@ namespace Pixils::Tilemap
                                                                  lookup, input);
     pad_render_ranges(&input, padding);
 
-    if (scaling == ScalingMode::TILEMAP)
+    if (scaling == ScalingMode::TILEMAP && input.zoom != 1.0)
     {
       auto draw_source = [&](const Viewport& source_input)
       {
