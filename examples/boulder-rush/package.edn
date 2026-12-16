@@ -9,5 +9,9 @@
  :run pixils-runner
  :load-roots ["src"]
  :namespace-roots {boulder-rush ["src" "test"]}
- :config {proof {:test-roots ["test"]}}
+ :config {proof {:test-roots ["test"]}
+          rooc {:profiles {:release {:build-type :release
+                                    :output-dir "dist"
+                                    :resources [{:path "assets"
+                                                 :storage :disk}]}}}}
  :entry-points [boulder-rush.core]}
