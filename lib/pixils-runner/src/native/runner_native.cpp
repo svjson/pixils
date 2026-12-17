@@ -287,10 +287,6 @@ namespace
     {
       throw Roo::RooException("Compiled Pixils application has no root package.");
     }
-    if (spec.resource_root.empty())
-    {
-      throw Roo::RooException("Compiled Pixils application has no resource root.");
-    }
     if (const auto configured = configured_asset_base(package->config))
     {
       const std::filesystem::path base(*configured);
@@ -298,16 +294,16 @@ namespace
       {
         throw Roo::RooException("Compiled Pixils asset base must be package-relative.");
       }
-      return (spec.resource_root / base).lexically_normal();
+      return base.lexically_normal();
     }
-    if (package->load_roots.empty()) return spec.resource_root;
+    if (package->load_roots.empty()) return ".";
     const auto relative = std::filesystem::path(package->load_roots.front())
                             .lexically_relative(package->package_root);
     if (relative.empty() || *relative.begin() == "..")
     {
       throw Roo::RooException("Compiled Pixils load root is outside its package.");
     }
-    return (spec.resource_root / relative).lexically_normal();
+    return relative.lexically_normal();
   }
 
   void run_compiled_target(const Roo::Package::ApplicationRuntimeSpec& spec,

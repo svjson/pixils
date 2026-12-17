@@ -1,6 +1,10 @@
 #include "../render_fixture.h"
 
 #include <pixils/asset/registry.h>
+#include <pixils/asset/embedded_assets.h>
+#include <roo/io/embedded_file_system.h>
+
+#include <array>
 
 #include <gtest/gtest.h>
 #include <sdl3_mock/mock_resources.h>
@@ -8,6 +12,20 @@
 class AssetRegistryTest : public RenderFixture
 {
 };
+
+TEST_F(AssetRegistryTest, loads_image_from_configured_file_system)
+{
+  const auto& png = Pixils::Assets::consolefont_png;
+  const std::array<Roo::EmbeddedFile, 1> files{{
+    {"assets/font.png", {reinterpret_cast<const char*>(png.data), png.size}}}};
+  Roo::EmbeddedFileSystem fs(files);
+  Pixils::Asset::Registry assets(render_ctx, "src", &fs);
+  Pixils::Runtime::ResourceDependencies deps;
+  deps.images.push_back({"font", "../assets/font.png"});
+
+  assets.declare_bundle("test", deps);
+  ASSERT_NE(assets.get_image_surface("test", "font"), nullptr);
+}
 
 TEST_F(AssetRegistryTest, alpha_mask_reuses_texture_after_generated_image_changes)
 {

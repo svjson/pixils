@@ -16,6 +16,7 @@
 struct MIX_Audio;
 struct SDL_Texture;
 struct SDL_Surface;
+namespace Roo { class FileSystem; }
 
 namespace Pixils::Asset
 {
@@ -44,8 +45,11 @@ namespace Pixils::Asset
       embedded_fonts;
 
    public:
-    Registry(RenderContext& ctx, std::string base_path = "");
+    Registry(RenderContext& ctx,
+             std::string base_path = "",
+             Roo::FileSystem* file_system = nullptr);
     ~Registry();
+    void use_file_system(Roo::FileSystem& file_system);
 
     /** Version of image resources for consumers that cache image-dependent data. */
     std::uint64_t image_generation() const { return image_generation_; }

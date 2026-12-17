@@ -230,10 +230,17 @@ namespace Pixils::Asset
     }
   } // namespace
 
-  Registry::Registry(RenderContext& ctx, std::string base_path)
-    : loader(ctx, std::move(base_path))
+  Registry::Registry(RenderContext& ctx,
+                     std::string base_path,
+                     Roo::FileSystem* file_system)
+    : loader(ctx, std::move(base_path), file_system)
   {
     embedded_fonts["pixils"]["autoega-8x14"] = &Assets::autoega_8x14_ttf;
+  }
+
+  void Registry::use_file_system(Roo::FileSystem& file_system)
+  {
+    loader.use_file_system(file_system);
   }
 
   Registry::~Registry()

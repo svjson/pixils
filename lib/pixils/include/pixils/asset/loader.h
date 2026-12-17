@@ -11,6 +11,7 @@
 struct MIX_Audio;
 struct SDL_Surface;
 struct SDL_Texture;
+namespace Roo { class FileSystem; }
 
 namespace Pixils::Runtime
 {
@@ -24,9 +25,13 @@ namespace Pixils::Asset
   {
     RenderContext& ctx;
     std::string base_path;
+    Roo::FileSystem* file_system;
 
    public:
-    Loader(RenderContext& ctx, std::string base_path = "");
+    Loader(RenderContext& ctx,
+           std::string base_path = "",
+           Roo::FileSystem* file_system = nullptr);
+    void use_file_system(Roo::FileSystem& file_system);
     Bundle load_bundle_assets(const Runtime::ResourceDependencies& deps);
     void load_image_asset(Bundle& bundle, const Runtime::ImageDependency& dependency);
     SDL_Texture* create_texture(SDL_Surface* surface);

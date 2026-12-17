@@ -122,7 +122,9 @@ namespace Pixils
                               Roo::Runtime& runtime,
                               const std::string& asset_base_path)
   {
-    ctx.asset_registry = std::make_unique<Asset::Registry>(ctx, asset_base_path);
+    ctx.asset_registry = std::make_unique<Asset::Registry>(ctx,
+                                                           asset_base_path,
+                                                           &runtime.file_system());
     ctx.font_registry = std::make_unique<FontRegistry>(ctx.asset_registry.get());
     if (ctx.renderer)
     {
@@ -154,13 +156,13 @@ namespace Pixils
 
     install_native_namespaces(ctx, rtconfig);
 
-    std::unique_ptr<Roo::DirRootFileSystem> fs =
-      std::make_unique<Roo::DirRootFileSystem>(rtconfig.load_path);
+    std::unique_ptr<Roo::FileSystem> fs = std::move(rtconfig.file_system);
+    if (!fs) fs = std::make_unique<Roo::DirRootFileSystem>(rtconfig.load_path);
     auto* application_fs = fs.get();
 
     Roo::Runtime roo_runtime(default_namespace,
                              std::move(rtconfig.native_namespaces),
-                             std::move(fs.release()));
+                             std::move(fs));
     roo_runtime.set_namespace_source(
       make_namespace_source(application_fs, rtconfig.namespace_roots));
     initialize_roo_runtime(ctx, roo_runtime, rtconfig.asset_base_path);
@@ -197,13 +199,13 @@ namespace Pixils
 
     install_native_namespaces(ctx, rtconfig);
 
-    std::unique_ptr<Roo::DirRootFileSystem> fs =
-      std::make_unique<Roo::DirRootFileSystem>(rtconfig.load_path);
+    std::unique_ptr<Roo::FileSystem> fs = std::move(rtconfig.file_system);
+    if (!fs) fs = std::make_unique<Roo::DirRootFileSystem>(rtconfig.load_path);
     auto* application_fs = fs.get();
 
     auto roo_runtime = std::make_unique<Roo::Runtime>(default_namespace,
                                                       std::move(rtconfig.native_namespaces),
-                                                      std::move(fs.release()));
+                                                      std::move(fs));
     roo_runtime->set_namespace_source(
       make_namespace_source(application_fs, rtconfig.namespace_roots));
     initialize_roo_runtime(ctx, *roo_runtime, rtconfig.asset_base_path);

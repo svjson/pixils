@@ -2,6 +2,7 @@
 #define __PIXILS__SCRIPT_H_
 
 #include <memory>
+#include <roo/io/file_system.h>
 #include <roo/namespace_source.h>
 #include <roo/runtime.h>
 #include <vector>
@@ -14,6 +15,7 @@ namespace Pixils
   {
     std::vector<std::unique_ptr<Roo::Namespace>> native_namespaces;
     std::vector<std::string> load_path;
+    std::unique_ptr<Roo::FileSystem> file_system;
     std::vector<Roo::NamespaceRoot> namespace_roots;
     std::string asset_base_path = ".";
     std::vector<std::string> arguments;

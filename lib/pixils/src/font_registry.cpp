@@ -7,7 +7,13 @@
 #include <SDL3/SDL_render.h>
 #include <SDL3/SDL_surface.h>
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdlib>
+#include <limits>
+#include <roo/exception.h>
+#include <roo/io/file_system.h>
+#include <roo/io/read_stream.h>
 #include <ft2build.h>
 #include FT_FREETYPE_H
 
@@ -176,35 +182,6 @@ namespace Pixils
       return out;
     }
 
-    RasterizedTtfFont rasterize_ttf_font(SDL_Renderer* renderer,
-                                         const std::string& file_name,
-                                         int size,
-                                         Text::FontDefinition definition,
-                                         int line_height,
-                                         bool infer_baseline)
-    {
-      FT_Library library = nullptr;
-      if (FT_Init_FreeType(&library) != 0) return {};
-
-      FT_Face face = nullptr;
-      if (FT_New_Face(library, file_name.c_str(), 0, &face) != 0)
-      {
-        FT_Done_FreeType(library);
-        return {};
-      }
-
-      RasterizedTtfFont out =
-        rasterize_ttf_face(renderer,
-                           face,
-                           size,
-                           std::move(definition),
-                           line_height,
-                           infer_baseline);
-      FT_Done_Face(face);
-      FT_Done_FreeType(library);
-      return out;
-    }
-
     RasterizedTtfFont rasterize_ttf_font_data(SDL_Renderer* renderer,
                                               const unsigned char* data,
                                               std::size_t data_size,
@@ -290,6 +267,7 @@ namespace Pixils
 
   bool FontRegistry::register_ttf_font(const std::string& key,
                                        SDL_Renderer* renderer,
+                                       Roo::FileSystem& file_system,
                                        const std::string& file_name,
                                        int size,
                                        Text::FontDefinition definition,
@@ -297,24 +275,35 @@ namespace Pixils
                                        int line_height,
                                        bool infer_baseline)
   {
-    RasterizedTtfFont font = rasterize_ttf_font(renderer,
-                                                file_name,
-                                                size,
-                                                std::move(definition),
-                                                line_height,
-                                                infer_baseline);
-    if (!font.texture) return false;
-
-    SDL_Texture* texture = font.texture;
-    fonts[key] = std::make_unique<BitmapFont>(texture,
-                                              texture,
-                                              std::move(font.map),
-                                              std::move(font.definition),
-                                              spacing,
-                                              font.line_height,
-                                              texture);
-    generation_++;
-    return true;
+    std::unique_ptr<Roo::ReadStream> input;
+    try
+    {
+      input = file_system.open_read(file_name);
+      std::vector<std::byte> bytes;
+      std::array<std::byte, 8192> chunk;
+      while (const auto count = input->read(chunk))
+      {
+        if (count > static_cast<std::size_t>(std::numeric_limits<FT_Long>::max()) -
+                      bytes.size())
+        {
+          return false;
+        }
+        bytes.insert(bytes.end(), chunk.begin(), chunk.begin() + count);
+      }
+      return register_ttf_font_data(key,
+                                    renderer,
+                                    reinterpret_cast<const unsigned char*>(bytes.data()),
+                                    bytes.size(),
+                                    size,
+                                    std::move(definition),
+                                    spacing,
+                                    line_height,
+                                    infer_baseline);
+    }
+    catch (const Roo::IOException&)
+    {
+      return false;
+    }
   }
 
   bool FontRegistry::register_ttf_font_data(const std::string& key,

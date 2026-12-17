@@ -1,5 +1,6 @@
 
 #include "pixils/asset/loader.h"
+#include <pixils/io/sdl_read_stream.h>
 
 #include <pixils/runtime/mode.h>
 #include <pixils/sdl_render.h>
@@ -10,9 +11,10 @@
 #include <SDL3/SDL_pixels.h>
 #include <SDL3/SDL_render.h>
 #include <SDL3/SDL_surface.h>
-#include <algorithm>
 #include <filesystem>
 #include <optional>
+#include <roo/exception.h>
+#include <roo/io/file_system.h>
 
 namespace Pixils::Asset
 {
@@ -21,18 +23,7 @@ namespace Pixils::Asset
     std::string resolve_asset_path(const std::string& base_path,
                                    const std::string& file_name)
     {
-      if (!base_path.empty() && !std::filesystem::path(file_name).is_absolute())
-      {
-        const auto path = std::filesystem::path(base_path) / file_name;
-        if (std::find(path.begin(), path.end(), std::filesystem::path("..")) ==
-            path.end())
-        {
-          return base_path + "/" + file_name;
-        }
-        return path.lexically_normal().string();
-      }
-
-      return file_name;
+      return (std::filesystem::path(base_path) / file_name).string();
     }
 
     SDL_Surface* apply_transparency_color(SDL_Surface* surface,
@@ -82,10 +73,18 @@ namespace Pixils::Asset
     }
   } // namespace
 
-  Loader::Loader(RenderContext& ctx, std::string base_path)
+  Loader::Loader(RenderContext& ctx,
+                 std::string base_path,
+                 Roo::FileSystem* file_system)
     : ctx(ctx)
     , base_path(std::move(base_path))
+    , file_system(file_system)
   {
+  }
+
+  void Loader::use_file_system(Roo::FileSystem& selected)
+  {
+    file_system = &selected;
   }
 
   void Loader::load_image_asset(Bundle& bundle,
@@ -93,7 +92,20 @@ namespace Pixils::Asset
   {
     SDL_Texture* texture = nullptr;
     std::string resolved = resolve_asset_path(base_path, dependency.file_name);
-    SDL_Surface* img_surface = IMG_Load(resolved.c_str());
+    SDL_Surface* img_surface = nullptr;
+    if (file_system)
+    {
+      try
+      {
+        if (SDL_IOStream* io = IO::open_sdl_read_stream(file_system->open_read(resolved)))
+        {
+          img_surface = IMG_Load_IO(io, true);
+        }
+      }
+      catch (const Roo::IOException&)
+      {
+      }
+    }
     if (img_surface)
     {
       img_surface = apply_transparency_color(img_surface, dependency.transparency_color);
@@ -173,13 +185,31 @@ namespace Pixils::Asset
   {
     if (!ctx.audio_mixer) return nullptr;
     std::string resolved = resolve_asset_path(base_path, file_name);
-    return MIX_LoadAudio(ctx.audio_mixer, resolved.c_str(), true);
+    if (!file_system) return nullptr;
+    try
+    {
+      SDL_IOStream* io = IO::open_sdl_read_stream(file_system->open_read(resolved));
+      return io ? MIX_LoadAudio_IO(ctx.audio_mixer, io, true, true) : nullptr;
+    }
+    catch (const Roo::IOException&)
+    {
+      return nullptr;
+    }
   }
 
   MIX_Audio* Loader::load_music_from_file(const std::string& file_name)
   {
     if (!ctx.audio_mixer) return nullptr;
     std::string resolved = resolve_asset_path(base_path, file_name);
-    return MIX_LoadAudio(ctx.audio_mixer, resolved.c_str(), false);
+    if (!file_system) return nullptr;
+    try
+    {
+      SDL_IOStream* io = IO::open_sdl_read_stream(file_system->open_read(resolved));
+      return io ? MIX_LoadAudio_IO(ctx.audio_mixer, io, false, true) : nullptr;
+    }
+    catch (const Roo::IOException&)
+    {
+      return nullptr;
+    }
   }
 } // namespace Pixils::Asset

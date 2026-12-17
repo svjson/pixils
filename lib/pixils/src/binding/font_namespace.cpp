@@ -99,6 +99,7 @@ namespace Pixils::Script
       bool registered = font_path
                           ? rc.font_registry->register_ttf_font(font_name,
                                                                 rc.renderer,
+                                                                ctx.file_system(),
                                                                 *font_path,
                                                                 size,
                                                                 font_definition,

@@ -11,6 +11,7 @@ find_package(roo-package REQUIRED)
 file(GLOB pixils_SOURCES CONFIGURE_DEPENDS
   src/*.cpp
   src/asset/*.cpp
+  src/io/*.cpp
   src/binding/*.cpp
   src/binding/ui/*.cpp
   src/binding/ui/style/*.cpp

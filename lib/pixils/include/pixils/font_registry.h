@@ -10,6 +10,7 @@
 
 typedef struct SDL_Texture SDL_Texture;
 typedef struct SDL_Renderer SDL_Renderer;
+namespace Roo { class FileSystem; }
 
 namespace Pixils
 {
@@ -76,6 +77,7 @@ namespace Pixils
 
     bool register_ttf_font(const std::string& key,
                            SDL_Renderer* renderer,
+                           Roo::FileSystem& file_system,
                            const std::string& file_name,
                            int size,
                            Text::FontDefinition definition = {},

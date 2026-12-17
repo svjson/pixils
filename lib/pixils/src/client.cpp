@@ -54,6 +54,7 @@ namespace Pixils
               {Pixils::Script::HookContextAdapter::make_ref(this->hook_ctx)})
   {
     session.hook_args.events = &this->events;
+    ctx.asset_registry->use_file_system(roo_runtime.file_system());
     init_console();
 
     if (init_mode)
