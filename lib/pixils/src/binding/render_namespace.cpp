@@ -25,7 +25,6 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
-#include <stdexcept>
 #include <roo/host/schema.h>
 #include <roo/namespace.h>
 #include <roo/runtime/dict.h>
@@ -33,6 +32,7 @@
 #include <roo/runtime/lower.h>
 #include <roo/runtime/seq.h>
 #include <roo/runtime/value.h>
+#include <stdexcept>
 #include <unordered_map>
 #include <vector>
 
@@ -1788,14 +1788,15 @@ namespace Pixils::Script
                      {Roo::keyword(std::get<std::string>(MapKey::TARGET->value)), value});
       }
 
-      std::optional<ImageDrawSpec> parse_image_draw_spec(Roo::Context& ctx,
-                                                         RenderContext& rc,
-                                                         SDL_Texture* texture,
-                                                         const Roo::sptr_val& source,
-                                                         Uint8 inherited_alpha,
-                                                         std::optional<Color> inherited_mask_color,
-                                                         SDL_BlendMode inherited_blend_mode,
-                                                         const std::string& context)
+      std::optional<ImageDrawSpec> parse_image_draw_spec(
+        Roo::Context& ctx,
+        RenderContext& rc,
+        SDL_Texture* texture,
+        const Roo::sptr_val& source,
+        Uint8 inherited_alpha,
+        std::optional<Color> inherited_mask_color,
+        SDL_BlendMode inherited_blend_mode,
+        const std::string& context)
       {
         Roo::sptr_val map_source = image_options_source(source);
         auto opts = draw_image_opts_schema.bind(ctx, *map_source);
@@ -1813,17 +1814,20 @@ namespace Pixils::Script
             : inherited_mask_color;
         if (mask_color)
         {
-          alpha = static_cast<Uint8>(std::lround(static_cast<float>(alpha) *
-                                                 static_cast<float>(mask_color->a) / 255.0f));
+          alpha = static_cast<Uint8>(std::lround(
+            static_cast<float>(alpha) * static_cast<float>(mask_color->a) / 255.0f));
         }
         SDL_BlendMode blend_mode = render_blend_mode(opts, context, inherited_blend_mode);
         std::optional<SDL_ScaleMode> sampling = std::nullopt;
         if (auto value = opts.val("sampling"); value && value->type != Roo::Value::Type::NIL)
         {
           const std::string mode = value->str();
-          if (mode == "linear") sampling = SDL_SCALEMODE_LINEAR;
-          else if (mode == "nearest") sampling = SDL_SCALEMODE_NEAREST;
-          else throw Roo::TypeError(context + ": unsupported :sampling: " + mode);
+          if (mode == "linear")
+            sampling = SDL_SCALEMODE_LINEAR;
+          else if (mode == "nearest")
+            sampling = SDL_SCALEMODE_NEAREST;
+          else
+            throw Roo::TypeError(context + ": unsupported :sampling: " + mode);
         }
         std::optional<SDL_Rect> source_rect = std::nullopt;
         if (auto source_value = opts.val(std::get<std::string>(MapKey::SOURCE->value));
@@ -1890,26 +1894,25 @@ namespace Pixils::Script
       }
 
       std::optional<ImageMaskSpec> parse_image_mask(Roo::Context& ctx,
-                                                     RenderContext& rc,
-                                                     const Roo::sptr_val& value,
-                                                     const ImageDrawSpec& draw)
+                                                    RenderContext& rc,
+                                                    const Roo::sptr_val& value,
+                                                    const ImageDrawSpec& draw)
       {
         if (!value || value->type == Roo::Value::Type::NIL) return std::nullopt;
 
-        static Roo::MapSchema mask_schema(
-          {{"image", &Roo::Type::KEYWORD},
-           {"scope", &Roo::Type::KEYWORD},
-           {"polarity", &Roo::Type::KEYWORD}},
-          {{"source", &HostType::RECT},
-           {"target", &Roo::Type::ANY},
-           {"clip-rect", &HostType::RECT},
-           {"scale", &Roo::Type::NUMBER},
-           {"opacity", &Roo::Type::NUMBER},
-           {"rotation", &Roo::Type::NUMBER},
-           {"repeat-x?", &Roo::Type::BOOL},
-           {"repeat-y?", &Roo::Type::BOOL},
-           {"flip-x?", &Roo::Type::BOOL},
-           {"flip-y?", &Roo::Type::BOOL}});
+        static Roo::MapSchema mask_schema({{"image", &Roo::Type::KEYWORD},
+                                           {"scope", &Roo::Type::KEYWORD},
+                                           {"polarity", &Roo::Type::KEYWORD}},
+                                          {{"source", &HostType::RECT},
+                                           {"target", &Roo::Type::ANY},
+                                           {"clip-rect", &HostType::RECT},
+                                           {"scale", &Roo::Type::NUMBER},
+                                           {"opacity", &Roo::Type::NUMBER},
+                                           {"rotation", &Roo::Type::NUMBER},
+                                           {"repeat-x?", &Roo::Type::BOOL},
+                                           {"repeat-y?", &Roo::Type::BOOL},
+                                           {"flip-x?", &Roo::Type::BOOL},
+                                           {"flip-y?", &Roo::Type::BOOL}});
 
         auto opts = mask_schema.bind(ctx, *value);
         const std::string scope_name = opts.val("scope")->str();
@@ -1917,15 +1920,15 @@ namespace Pixils::Script
         {
           throw Roo::TypeError("image!: unknown mask scope: " + scope_name);
         }
-        const ImageMaskScope scope = scope_name == "copy" ? ImageMaskScope::COPY
-                                                           : ImageMaskScope::PROJECTION;
+        const ImageMaskScope scope =
+          scope_name == "copy" ? ImageMaskScope::COPY : ImageMaskScope::PROJECTION;
         const std::string polarity_name = opts.val("polarity")->str();
         if (polarity_name != "keep" && polarity_name != "remove")
         {
           throw Roo::TypeError("image!: unknown mask polarity: " + polarity_name);
         }
-        const ImageMaskPolarity polarity = polarity_name == "keep" ? ImageMaskPolarity::KEEP
-                                                                     : ImageMaskPolarity::REMOVE;
+        const ImageMaskPolarity polarity =
+          polarity_name == "keep" ? ImageMaskPolarity::KEEP : ImageMaskPolarity::REMOVE;
 
         const auto [bundle, key] = opts.val("image")->qual();
         SDL_Texture* texture = rc.asset_registry->get_image(bundle, key);
@@ -1962,21 +1965,19 @@ namespace Pixils::Script
 
         const bool flip_x = opts.boolean("flip-x?", false);
         const bool flip_y = opts.boolean("flip-y?", false);
-        return ImageMaskSpec{texture,
-                             source ? std::optional<SDL_Rect>(source->to_SDL_rect())
-                                    : std::nullopt,
-                             target,
-                             opts.optional_obj<Rect>("clip-rect"),
-                             opts.boolean("repeat-x?", false),
-                             opts.boolean("repeat-y?", false),
-                             opts.f32("rotation", 0.0f),
-                             static_cast<SDL_FlipMode>((flip_x ? SDL_FLIP_HORIZONTAL
-                                                               : SDL_FLIP_NONE) |
-                                                       (flip_y ? SDL_FLIP_VERTICAL
-                                                               : SDL_FLIP_NONE)),
-                             image_opacity_alpha(opts),
-                             scope,
-                             polarity};
+        return ImageMaskSpec{
+          texture,
+          source ? std::optional<SDL_Rect>(source->to_SDL_rect()) : std::nullopt,
+          target,
+          opts.optional_obj<Rect>("clip-rect"),
+          opts.boolean("repeat-x?", false),
+          opts.boolean("repeat-y?", false),
+          opts.f32("rotation", 0.0f),
+          static_cast<SDL_FlipMode>((flip_x ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE) |
+                                    (flip_y ? SDL_FLIP_VERTICAL : SDL_FLIP_NONE)),
+          image_opacity_alpha(opts),
+          scope,
+          polarity};
       }
 
       struct ImageGeometryBatch
@@ -2056,9 +2057,8 @@ namespace Pixils::Script
         if (!render_geometry_raw) return false;
 
         SDL_ScaleMode previous_sampling;
-        if (batch.sampling &&
-            (!SDL_GetTextureScaleMode(texture, &previous_sampling) ||
-             !SDL_SetTextureScaleMode(texture, *batch.sampling)))
+        if (batch.sampling && (!SDL_GetTextureScaleMode(texture, &previous_sampling) ||
+                               !SDL_SetTextureScaleMode(texture, *batch.sampling)))
         {
           throw std::runtime_error("Failed to set image sampling");
         }
@@ -2143,7 +2143,8 @@ namespace Pixils::Script
 
         if (update.readback)
         {
-          SurfacePtr surface(read_render_target_surface(rc.renderer, size), SDL_DestroySurface);
+          SurfacePtr surface(read_render_target_surface(rc.renderer, size),
+                             SDL_DestroySurface);
           SDL_Surface* committed_surface = surface.get();
           rc.asset_registry->replace_generated_image_source(bundle_id,
                                                             resource_id,
@@ -2184,11 +2185,9 @@ namespace Pixils::Script
                                               SDL_BLENDMODE_BLEND,
                                               "image!"))
         {
-          SDL_Texture* draw_texture = spec->mask_color
-                                        ? rc.asset_registry->get_alpha_mask(rc,
-                                                                            asset_bundle,
-                                                                            asset_key)
-                                        : texture;
+          SDL_Texture* draw_texture =
+            spec->mask_color ? rc.asset_registry->get_alpha_mask(rc, asset_bundle, asset_key)
+                             : texture;
           const Roo::sptr_val options = image_options_source(args[1]);
           const Roo::sptr_val mask_value = Roo::Dict::get_property(*options, "mask");
           if (auto mask = parse_image_mask(ctx, rc, mask_value, *spec))
@@ -2281,11 +2280,9 @@ namespace Pixils::Script
                                             "images!");
           if (!spec) continue;
 
-          SDL_Texture* draw_texture = spec->mask_color
-                                        ? rc.asset_registry->get_alpha_mask(rc,
-                                                                            asset_bundle,
-                                                                            asset_key)
-                                        : texture;
+          SDL_Texture* draw_texture =
+            spec->mask_color ? rc.asset_registry->get_alpha_mask(rc, asset_bundle, asset_key)
+                             : texture;
           const Roo::sptr_val mask_value = dict_contains(entry, "mask")
                                              ? Roo::Dict::get_property(*entry, "mask")
                                              : inherited_mask;
@@ -2300,8 +2297,7 @@ namespace Pixils::Script
           else if (render_geometry_raw && spec->geometry_supported())
           {
             if (!batch.empty() &&
-                (batch.blend_mode != spec->blend_mode ||
-                 batch.sampling != spec->sampling ||
+                (batch.blend_mode != spec->blend_mode || batch.sampling != spec->sampling ||
                  batch_texture != draw_texture))
             {
               flush_batch();
@@ -2829,7 +2825,7 @@ namespace Pixils::Script
     {
       RenderContext& rc = Roo::obj<RenderContext>(*ctx.lookup(ID__PIXILS__RENDER_CONTEXT));
 
-      const std::string& text = args[0]->str();
+      const std::string text = *args[0] == *Roo::Constant::NIL ? "nil" : args[0]->str();
       const Point& pos = Roo::obj<Point>(*args[1]);
       auto text_op = Runtime::resolve_text_render_op(ctx, rc, args[2]);
       if (!text_op) return Roo::Constant::NIL;
@@ -2838,14 +2834,7 @@ namespace Pixils::Script
       return make_rect_map(bounds.x, bounds.y, bounds.w, bounds.h);
     }
 
-    /* TextSize - text-size */
-    FUNC_IMPL(TextSize,
-              MULTI_SIG((FN_ARGS((&Roo::Type::STRING)),
-                         EXEC_DISPATCH(&TextSize::exec_size_no_opts)),
-                        (FN_ARGS((&Roo::Type::STRING), (&Roo::Type::MAP)),
-                         EXEC_DISPATCH(&TextSize::exec_size))));
-
-    /** TextMetrics - pixils.render/text-metrics */
+    /* TextMetrics - pixils.render/text-metrics */
     FUNC_IMPL(TextMetrics,
               MULTI_SIG((FN_ARGS((&Roo::Type::STRING)),
                          EXEC_DISPATCH(&TextMetrics::exec_metrics_no_opts)),
@@ -2885,6 +2874,13 @@ namespace Pixils::Script
       return result;
     }
 
+    /* TextSize - text-size */
+    FUNC_IMPL(TextSize,
+              MULTI_SIG((FN_ARGS((&Roo::Type::STRING)),
+                         EXEC_DISPATCH(&TextSize::exec_size_no_opts)),
+                        (FN_ARGS((&Roo::Type::STRING), (&Roo::Type::MAP)),
+                         EXEC_DISPATCH(&TextSize::exec_size))));
+
     EXEC_BODY(TextSize, exec_size_no_opts)
     {
       Roo::sptr_val_v full_args = args;
@@ -2896,7 +2892,8 @@ namespace Pixils::Script
     {
       RenderContext& rc = Roo::obj<RenderContext>(*ctx.lookup(ID__PIXILS__RENDER_CONTEXT));
 
-      const std::string& text = args[0]->str();
+      const std::string& text =
+        *args[0] == *Roo::Constant::NIL ? args[0]->to_string() : args[0]->str();
       auto text_op = Runtime::resolve_text_render_op(ctx, rc, args[1]);
       if (!text_op) return Roo::Constant::NIL;
 
