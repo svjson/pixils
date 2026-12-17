@@ -10,6 +10,7 @@
 #include <SDL3/SDL_pixels.h>
 #include <SDL3/SDL_render.h>
 #include <SDL3/SDL_surface.h>
+#include <algorithm>
 #include <filesystem>
 #include <optional>
 
@@ -22,7 +23,13 @@ namespace Pixils::Asset
     {
       if (!base_path.empty() && !std::filesystem::path(file_name).is_absolute())
       {
-        return base_path + "/" + file_name;
+        const auto path = std::filesystem::path(base_path) / file_name;
+        if (std::find(path.begin(), path.end(), std::filesystem::path("..")) ==
+            path.end())
+        {
+          return base_path + "/" + file_name;
+        }
+        return path.lexically_normal().string();
       }
 
       return file_name;

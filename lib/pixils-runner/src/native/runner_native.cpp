@@ -5,8 +5,10 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
+#include <roo-package/application.h>
 #include <roo-package/manifest.h>
 #include <roo-package/native_abi.h>
 #include <roo-package/native_loader.h>
@@ -43,10 +45,11 @@ namespace
     return plan;
   }
 
-  std::optional<std::string> configured_asset_base(const Roo::Package::Manifest& manifest)
+  std::optional<std::string> configured_asset_base(
+    const std::map<std::string, std::string>& config)
   {
-    auto config_it = manifest.config.find("pixils");
-    if (config_it == manifest.config.end()) return std::nullopt;
+    auto config_it = config.find("pixils");
+    if (config_it == config.end()) return std::nullopt;
 
     Roo::Reader reader;
     auto forms = reader.read_sexps(config_it->second);
@@ -126,7 +129,7 @@ namespace
       Roo::Package::read_manifest(manifest_fs, (package_root / "package.edn").string());
     auto plan = Roo::Package::resolve_load_plan(manifest_fs, package_root.string());
     auto asset_base_path = package_root;
-    if (auto asset_base = configured_asset_base(manifest))
+    if (auto asset_base = configured_asset_base(manifest.config))
     {
       asset_base_path = std::filesystem::canonical(package_root / *asset_base);
     }
@@ -276,6 +279,75 @@ namespace
     client.run();
   }
 
+  std::filesystem::path compiled_asset_base(
+    const Roo::Package::ApplicationRuntimeSpec& spec)
+  {
+    const auto* package = Roo::Package::Application::root_package(spec.load_plan);
+    if (!package)
+    {
+      throw Roo::RooException("Compiled Pixils application has no root package.");
+    }
+    if (spec.resource_root.empty())
+    {
+      throw Roo::RooException("Compiled Pixils application has no resource root.");
+    }
+    if (const auto configured = configured_asset_base(package->config))
+    {
+      const std::filesystem::path base(*configured);
+      if (base.is_absolute())
+      {
+        throw Roo::RooException("Compiled Pixils asset base must be package-relative.");
+      }
+      return (spec.resource_root / base).lexically_normal();
+    }
+    if (package->load_roots.empty()) return spec.resource_root;
+    const auto relative = std::filesystem::path(package->load_roots.front())
+                            .lexically_relative(package->package_root);
+    if (relative.empty() || *relative.begin() == "..")
+    {
+      throw Roo::RooException("Compiled Pixils load root is outside its package.");
+    }
+    return (spec.resource_root / relative).lexically_normal();
+  }
+
+  void run_compiled_target(const Roo::Package::ApplicationRuntimeSpec& spec,
+                           const std::vector<std::string>& arguments)
+  {
+    auto sdl = Pixils::init_sdl("Pixils", Pixils::SDLLifetime::HOSTED);
+    if (!sdl)
+    {
+      throw Roo::InvocationException("Failed to initialize SDL.");
+    }
+    Pixils::RenderContext& ctx = sdl->render_context();
+    auto inputs = spec.make_inputs();
+    Roo::Runtime runtime(inputs.file_system.get(), std::move(inputs.namespace_source));
+    runtime.get_options() = spec.runtime_options;
+    Roo::Package::LoadPlan host_plan = pixils_host_load_plan(spec.load_plan);
+    Roo::Package::configure_runtime_namespace_roots(runtime, host_plan);
+    runtime.register_namespaces(Pixils::make_roo_native_namespaces(ctx, arguments));
+    Pixils::initialize_roo_runtime(ctx, runtime, compiled_asset_base(spec).string());
+    runtime.eval("(ns main)");
+    auto native_packages = Roo::Package::load_native_libraries(runtime, host_plan);
+    runtime.worker_registry().register_environment(
+      "application", Roo::Package::make_application_runtime_factory(spec));
+    Roo::Package::load_autoloads(runtime,
+                                 host_plan,
+                                 spec.autoload_loader_namespace,
+                                 spec.autoload_source_name);
+    const auto* package = Roo::Package::Application::root_package(host_plan);
+    if (!package || package->entry_points.empty())
+    {
+      throw Roo::RooException("Compiled Pixils application has no entry points.");
+    }
+    for (const auto& entry_point : package->entry_points)
+    {
+      runtime.eval("(ns pixils.package-entry (:require " + entry_point + "))",
+                   "<package-entry>");
+    }
+    Pixils::Client client(runtime, ctx);
+    client.run();
+  }
+
   int load_native_package(const RooNativeHostV1* host);
   const char* last_error();
 
@@ -288,8 +360,16 @@ namespace
 
     EXEC_BODY(RunBangFunction, exec_run)
     {
-      auto package_root = required_context_string(args[0], "package-root");
       auto arguments = context_arguments(args[0]);
+      auto application = Roo::Dict::get_property(args[0],
+                                                  Roo::keyword("application-runtime"));
+      if (application && application->type != Roo::Value::Type::NIL)
+      {
+        run_compiled_target(
+          Roo::Package::application_runtime_spec_from_value(application), arguments);
+        return Roo::Constant::NIL;
+      }
+      auto package_root = required_context_string(args[0], "package-root");
       auto target = resolve_launch_target(package_root);
       if (!target.has_value())
       {

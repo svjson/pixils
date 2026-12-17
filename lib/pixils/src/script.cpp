@@ -118,6 +118,21 @@ namespace Pixils
     config.native_namespaces = std::move(namespaces);
   }
 
+  void initialize_roo_runtime(RenderContext& ctx,
+                              Roo::Runtime& runtime,
+                              const std::string& asset_base_path)
+  {
+    ctx.asset_registry = std::make_unique<Asset::Registry>(ctx, asset_base_path);
+    ctx.font_registry = std::make_unique<FontRegistry>(ctx.asset_registry.get());
+    if (ctx.renderer)
+    {
+      ctx.asset_registry->load_embedded_assets();
+    }
+    UI::Components::register_text_node_component(runtime);
+    UI::Components::register_rich_text_component(runtime);
+    load_embedded_namespaces(runtime);
+  }
+
   Roo::Runtime init_roo_runtime(RenderContext& ctx,
                                 const std::string& default_namespace,
                                 const std::vector<std::string>& source_files)
@@ -139,13 +154,6 @@ namespace Pixils
 
     install_native_namespaces(ctx, rtconfig);
 
-    ctx.asset_registry = std::make_unique<Asset::Registry>(ctx, rtconfig.asset_base_path);
-    ctx.font_registry = std::make_unique<FontRegistry>(ctx.asset_registry.get());
-    if (ctx.renderer)
-    {
-      ctx.asset_registry->load_embedded_assets();
-    }
-
     std::unique_ptr<Roo::DirRootFileSystem> fs =
       std::make_unique<Roo::DirRootFileSystem>(rtconfig.load_path);
     auto* application_fs = fs.get();
@@ -155,9 +163,7 @@ namespace Pixils
                              std::move(fs.release()));
     roo_runtime.set_namespace_source(
       make_namespace_source(application_fs, rtconfig.namespace_roots));
-    UI::Components::register_text_node_component(roo_runtime);
-    UI::Components::register_rich_text_component(roo_runtime);
-    load_embedded_namespaces(roo_runtime);
+    initialize_roo_runtime(ctx, roo_runtime, rtconfig.asset_base_path);
     roo_runtime.eval("(ns " + default_namespace + ")");
     for (auto& file_name : source_files)
     {
@@ -191,13 +197,6 @@ namespace Pixils
 
     install_native_namespaces(ctx, rtconfig);
 
-    ctx.asset_registry = std::make_unique<Asset::Registry>(ctx, rtconfig.asset_base_path);
-    ctx.font_registry = std::make_unique<FontRegistry>(ctx.asset_registry.get());
-    if (ctx.renderer)
-    {
-      ctx.asset_registry->load_embedded_assets();
-    }
-
     std::unique_ptr<Roo::DirRootFileSystem> fs =
       std::make_unique<Roo::DirRootFileSystem>(rtconfig.load_path);
     auto* application_fs = fs.get();
@@ -207,9 +206,7 @@ namespace Pixils
                                                       std::move(fs.release()));
     roo_runtime->set_namespace_source(
       make_namespace_source(application_fs, rtconfig.namespace_roots));
-    UI::Components::register_text_node_component(*roo_runtime);
-    UI::Components::register_rich_text_component(*roo_runtime);
-    load_embedded_namespaces(*roo_runtime);
+    initialize_roo_runtime(ctx, *roo_runtime, rtconfig.asset_base_path);
     roo_runtime->eval("(ns " + default_namespace + ")");
     for (auto& file_name : source_files)
     {
