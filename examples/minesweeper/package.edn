@@ -11,5 +11,5 @@
           rooc {:profiles {:release {:build-type :release
                                     :output-dir "dist"
                                     :resources [{:path "assets"
-                                                 :storage :disk}]}}}}
+                                                 :storage :native}]}}}}
  :entry-points [pixils.examples.minesweeper.core]}
