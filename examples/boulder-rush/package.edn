@@ -10,6 +10,7 @@
  :load-roots ["src"]
  :namespace-roots {boulder-rush ["src" "test"]}
  :config {proof {:test-roots ["test"]}
+          pixils {:asset-base "."}
           rooc {:profiles {:release {:build-type :release
                                     :output-dir "dist"
                                     :resources [{:path "assets"

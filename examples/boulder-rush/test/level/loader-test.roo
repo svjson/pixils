@@ -10,13 +10,13 @@
     (is (= :pixils.tilemap-editor/project (:format project)))
     (is (= :cave-a/level-3 (:selected-map project)))))
 
-(deftest level-pack-loads_maps_and_tilesets
+(deftest level-pack-loads-maps-and-tilesets
   (let [pack (level-loader/load-level-pack)]
     (is (= :pixils.tilemap/pack (:format pack)))
     (is (= 3 (count (:maps pack))))
     (is (= 3 (count (:tilesets pack))))))
 
-(deftest level-map-selects_first_level_map
+(deftest level-map-selects-first-level-map
   (let [pack (level-loader/load-level-pack)
         tilemap (level-loader/level-map pack 1)]
     (is (= :cave-a/level-1 (:id tilemap)))
@@ -24,28 +24,28 @@
     (is (= 22 (:height tilemap)))
     (is (= 1 (count (:layers tilemap))))))
 
-(deftest map-by-id-selects_level_map
+(deftest map-by-id-selects-level-map
   (let [pack (level-loader/load-level-pack)
         tilemap (level-loader/map-by-id pack :cave-a/level-2)]
     (is (= :cave-a/level-2 (:id tilemap)))
     (is (= 40 (:width tilemap)))
     (is (= 22 (:height tilemap)))))
 
-(deftest level-tileset-selects_map_tileset
+(deftest level-tileset-selects-map-tileset
   (let [pack (level-loader/load-level-pack)
         tileset (level-loader/level-tileset pack 1)]
     (is (= :br (:id tileset)))
     (is (= "Game Tiles" (:label tileset)))))
 
-(deftest level-tileset-selects_second_map_tileset
+(deftest level-tileset-selects-second-map-tileset
   (let [pack (level-loader/load-level-pack)
         tileset (level-loader/level-tileset pack 2)]
     (is (= :game-tiles-2 (:id tileset)))
     (is (= "Game Tiles 2" (:label tileset)))))
 
-(deftest level-pack-resource_dependencies_include_used_sprite_sheet
+(deftest level-pack-resource-dependencies-include-used-sprite-sheet
   (let [pack (level-loader/load-level-pack)
-        sprite-sheet-path (io/absolute-path!
+        sprite-sheet-path (io/normalize-path
                            (io/join-path
                             (io/parent-path (level-loader/project-path))
                             "../assets/simples_pimples.png"))]
@@ -56,7 +56,7 @@
            (tilemap-resources/runtime-bundle-dependencies (:resources pack)
                                                           (:tilesets pack))))))
 
-(deftest load-level-pack-populates_tilemap_resource_bundle
+(deftest load-level-pack-populates-tilemap-resource-bundle
   (do
     (level-loader/load-level-pack!)
     (is (= [:boulder-rush/simples-pimples]

@@ -3,16 +3,16 @@
             [pixils.audio :as audio]))
 
 (defbundle boulder-rush-sfx
-  {:sounds {:gem "../assets/gem.wav"
-            :dig "../assets/dig.wav"
-            :boulder "../assets/boulder.wav"
-            :explosion "../assets/explosion.wav"}})
+  {:sounds {:gem "assets/gem.wav"
+            :dig "assets/dig.wav"
+            :boulder "assets/boulder.wav"
+            :explosion "assets/explosion.wav"}})
 
 (defun play-game-event-sounds [state]
-  (when (contains? (or (:moved-tiles state) []) :boulder)
+  (when (contains? (:moved-tiles state) :boulder)
     (audio/play! :boulder-rush-sfx/boulder {:volume 0.1}))
   (when (or (:play-explosion-sound? state)
-            (not-empty? (or (:explosions state) [])))
+            (not-empty? (:explosions state)))
     (audio/play! :boulder-rush-sfx/explosion {:volume 0.1}))
   (dissoc state :moved-tiles
                 :explosions
