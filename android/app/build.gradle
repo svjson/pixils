@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+def input = { name ->
+    def value = providers.gradleProperty(name).orNull
+    if (value == null || value.isEmpty()) {
+        throw new GradleException("Missing Android package input: ${name}")
+    }
+    return value
+}
+
+android {
+    namespace 'org.pixils.android'
+    compileSdk input('compileSdk').toInteger()
+
+    defaultConfig {
+        applicationId input('applicationId')
+        minSdk 24
+        targetSdk 35
+        versionCode input('versionCode').toInteger()
+        versionName input('versionName')
+        manifestPlaceholders = [applicationLabel: input('applicationLabel'),
+                                screenOrientation: input('screenOrientation')]
+    }
+
+    sourceSets {
+        main {
+            jniLibs.srcDirs = [file(input('nativeLibDir'))]
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+}
+
+dependencies {
+    implementation files(input('sdlAar'))
+}
