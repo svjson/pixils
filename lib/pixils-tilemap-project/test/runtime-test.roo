@@ -5,7 +5,7 @@
             [pixils.tilemap.project.model :as model]
             [pixils.tilemap.project.runtime :as runtime]))
 
-(deftest tilemap-pack-projects_selected_map_and_runtime_assets
+(deftest tilemap-pack-projects-selected-map-and-runtime-assets
   (let [document (runtime/tilemap-pack
                   {:format model/project-format
                    :resources {:bundles {:editor-assets {:images {:grid {}}}
@@ -50,7 +50,7 @@
            (get-in (runtime/selected-runtime-map document)
                    [:layers 0 :id])))))
 
-(deftest render-input-selects_project_map_without_extra_transform
+(deftest render-input-selects-project-map-without-extra-transform
   (let [input (runtime/render-input
                {:format model/project-format
                 :tilesets [{:id :game
@@ -96,6 +96,16 @@
            (get-in document
                    [:resources :bundles :game-assets :images :absolute :file-name])))))
 
+(deftest tilemap-pack-keeps-resource-paths-relative-to-project
+  (let [pack (runtime/tilemap-pack
+               {:format model/project-format
+                :resources {:bundles {:game-assets {:images {:tiles {:file-name "tiles/concrete.png"}}}}}
+                :maps [{:id :map/main
+                        :layers []}]}
+               {:project-path "assets/cn_tiles.edn"})]
+    (is (= "assets/tiles/concrete.png"
+           (get-in pack [:resources :bundles :game-assets :images :tiles :file-name])))))
+
 (deftest render-input-resolves-relative-resource-paths-from-project-directory
   (let [input (runtime/render-input
                {:format model/project-format
@@ -110,7 +120,7 @@
            (get-in input
                    [:resources :bundles :game-assets :images :tiles :file-name])))))
 
-(deftest render-input-is_compatible_with_tilemap_model_lookup
+(deftest render-input-is-compatible-with-tilemap-model-lookup
   (let [input (runtime/render-input
                {:format model/project-format
                 :tilesets [{:id :game
@@ -129,7 +139,7 @@
                                          layer
                                          :gem))))))
 
-(deftest tilemap-pack-bakes_property_defaults_into_runtime_tiles
+(deftest tilemap-pack-bakes-property-defaults-into-runtime-tiles
   (let [document (runtime/tilemap-pack
                   {:format model/project-format
                    :property-sets [{:id :movement
