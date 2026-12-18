@@ -39,14 +39,16 @@ target_link_libraries(pixils_tilemap_roo_native
     Roo::package_shared
 )
 
-add_custom_command(TARGET pixils_tilemap_roo_native POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E make_directory
-          ${CMAKE_CURRENT_SOURCE_DIR}/native
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different
-          $<TARGET_FILE:pixils_tilemap_roo_native>
-          ${CMAKE_CURRENT_SOURCE_DIR}/native/$<TARGET_FILE_NAME:pixils_tilemap_roo_native>
-  COMMENT "Copying Pixils tilemap native package artifact into lib/pixils-tilemap/native"
-)
+if(NOT ANDROID)
+  add_custom_command(TARGET pixils_tilemap_roo_native POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/native
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:pixils_tilemap_roo_native>
+            ${CMAKE_CURRENT_SOURCE_DIR}/native/$<TARGET_FILE_NAME:pixils_tilemap_roo_native>
+    COMMENT "Copying Pixils tilemap native package artifact into lib/pixils-tilemap/native"
+  )
+endif()
 
 install(DIRECTORY src/
   DESTINATION share/roo/pkg/pixils-tilemap/src
