@@ -8,6 +8,7 @@
  :load-roots ["src"]
  :namespace-roots {spaceshooter ["src" "test"]}
  :config {proof {:test-roots ["test"]}
+          pixils {:asset-base "src"}
           rooc {:profiles {:release {:build-type :release
                                     :output-dir "dist"
                                     :resources [{:path "assets"
