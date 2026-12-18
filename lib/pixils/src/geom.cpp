@@ -1,7 +1,6 @@
 #include <pixils/geom.h>
 
 #include <algorithm>
-#include <bits/std_abs.h>
 #include <cmath>
 #include <stdlib.h>
 

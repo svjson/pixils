@@ -2,9 +2,10 @@
 find_package(SDL3 REQUIRED CONFIG REQUIRED COMPONENTS SDL3)
 find_package(SDL3_image REQUIRED CONFIG)
 find_package(SDL3_mixer REQUIRED CONFIG)
-find_package(PkgConfig)
-pkg_search_module(FREETYPE REQUIRED freetype2)
-find_package(X11)
+find_package(Freetype REQUIRED)
+if(NOT ANDROID)
+  find_package(X11)
+endif()
 find_package(roo REQUIRED)
 find_package(roo-package REQUIRED)
 
@@ -76,7 +77,6 @@ foreach(target pixils_objects pixils_benchmark_objects)
       $<BUILD_INTERFACE:${pixils_GENERATED_DIR}>
       $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/third_party/clipper2/include>
       $<INSTALL_INTERFACE:include>
-      ${FREETYPE_INCLUDE_DIRS}
   )
 
   target_link_libraries(${target}
@@ -84,7 +84,7 @@ foreach(target pixils_objects pixils_benchmark_objects)
       SDL3::SDL3
       SDL3_image::SDL3_image
       SDL3_mixer::SDL3_mixer
-      ${FREETYPE_LIBRARIES}
+      Freetype::Freetype
       Roo::roo_shared
   )
 
@@ -119,7 +119,6 @@ foreach(target pixils_static pixils_shared)
       $<BUILD_INTERFACE:${pixils_GENERATED_DIR}>
       $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/third_party/clipper2/include>
       $<INSTALL_INTERFACE:include>
-      ${FREETYPE_INCLUDE_DIRS}
   )
 
 endforeach()
@@ -129,7 +128,7 @@ target_link_libraries(pixils_shared
     SDL3::SDL3
     SDL3_image::SDL3_image
     SDL3_mixer::SDL3_mixer
-    ${FREETYPE_LIBRARIES}
+    Freetype::Freetype
     Roo::roo_shared
 )
 
@@ -138,7 +137,7 @@ target_link_libraries(pixils_static
     SDL3::SDL3
     SDL3_image::SDL3_image
     SDL3_mixer::SDL3_mixer
-    ${FREETYPE_LIBRARIES}
+    Freetype::Freetype
     Roo::roo_static
 )
 
@@ -158,7 +157,6 @@ target_include_directories(pixils_roo_native
     $<BUILD_INTERFACE:${pixils_GENERATED_DIR}>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/third_party/clipper2/include>
     $<INSTALL_INTERFACE:include>
-    ${FREETYPE_INCLUDE_DIRS}
 )
 
 target_link_libraries(pixils_roo_native
@@ -166,19 +164,21 @@ target_link_libraries(pixils_roo_native
     SDL3::SDL3
     SDL3_image::SDL3_image
     SDL3_mixer::SDL3_mixer
-    ${FREETYPE_LIBRARIES}
+    Freetype::Freetype
     Roo::roo_shared
     Roo::package_shared
 )
 
-add_custom_command(TARGET pixils_roo_native POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E make_directory
-          ${CMAKE_CURRENT_SOURCE_DIR}/native
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different
-          $<TARGET_FILE:pixils_roo_native>
-          ${CMAKE_CURRENT_SOURCE_DIR}/native/$<TARGET_FILE_NAME:pixils_roo_native>
-  COMMENT "Copying Pixils Roo native package artifact into lib/pixils/native"
-)
+if(NOT ANDROID)
+  add_custom_command(TARGET pixils_roo_native POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/native
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:pixils_roo_native>
+            ${CMAKE_CURRENT_SOURCE_DIR}/native/$<TARGET_FILE_NAME:pixils_roo_native>
+    COMMENT "Copying Pixils Roo native package artifact into lib/pixils/native"
+  )
+endif()
 
 install(TARGETS pixils pixils_shared pixils_static pixils_roo_native
   EXPORT pixilsTargets
@@ -225,5 +225,7 @@ install(TARGETS pixils_roo_native
   RUNTIME DESTINATION share/roo/pkg/pixils/native
 )
 
-add_subdirectory(test)
-add_subdirectory(benchmark)
+if(NOT ANDROID)
+  add_subdirectory(test)
+  add_subdirectory(benchmark)
+endif()
