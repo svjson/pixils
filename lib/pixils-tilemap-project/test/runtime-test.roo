@@ -106,6 +106,16 @@
     (is (= "assets/tiles/concrete.png"
            (get-in pack [:resources :bundles :game-assets :images :tiles :file-name])))))
 
+(deftest tilemap-pack-normalizes-relative-parent-resource-paths
+  (let [pack (runtime/tilemap-pack
+               {:format model/project-format
+                :resources {:bundles {:game-assets {:images {:tiles {:file-name "../tiles.png"}}}}}
+                :maps [{:id :map/main
+                        :layers []}]}
+               {:project-path "assets/maps/world.edn"})]
+    (is (= "assets/tiles.png"
+           (get-in pack [:resources :bundles :game-assets :images :tiles :file-name])))))
+
 (deftest render-input-resolves-relative-resource-paths-from-project-directory
   (let [input (runtime/render-input
                {:format model/project-format
