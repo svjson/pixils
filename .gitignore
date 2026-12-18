@@ -1,4 +1,7 @@
 build
+__pycache__/
+android/.gradle/
+android/local.properties
 dist/
 .cache
 CMakeCache.txt
