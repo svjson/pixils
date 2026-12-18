@@ -13,7 +13,7 @@
                                  :buffer-width 800
                                  :buffer-height 600
                                  :render-backend false})]
-      (px/eval-file! app "pixils/test/popover-trigger-probe.roo")
+      (px/eval-file! app "../assets/roo/pixils/test/popover-trigger-probe.roo")
       (px/push-mode! app 'popover-trigger-root)
       (px/settle-layout! app)
       app))
@@ -45,7 +45,7 @@
                                  :buffer-width 320
                                  :buffer-height 240
                                  :render-backend false})]
-      (px/eval-file! app "pixils/test/popover-open-probe.roo")
+      (px/eval-file! app "../assets/roo/pixils/test/popover-open-probe.roo")
       (px/push-mode! app 'popover-open-root)
       (px/settle-layout! app)
       app))

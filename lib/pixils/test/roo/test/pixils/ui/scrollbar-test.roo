@@ -13,7 +13,7 @@
                                  :buffer-width 80
                                  :buffer-height 240
                                  :render-backend false})]
-      (px/eval-file! app "pixils/test/scrollbar-probe.roo")
+      (px/eval-file! app "../assets/roo/pixils/test/scrollbar-probe.roo")
       (px/push-mode! app 'root-mode)
       (px/settle-layout! app)
       app))

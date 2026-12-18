@@ -9,7 +9,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/icon-grid-binding-probe.roo")
+     "../assets/roo/pixils/test/icon-grid-binding-probe.roo")
     (px/push-mode! app 'root-mode)
     (is (= [{:id :one} {:id :two} {:id :three}]
            (:items

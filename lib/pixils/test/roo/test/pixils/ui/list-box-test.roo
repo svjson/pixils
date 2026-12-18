@@ -155,7 +155,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/list-box-keyboard-probe.roo")
+     "../assets/roo/pixils/test/list-box-keyboard-probe.roo")
     (px/push-mode! app 'root-mode)
     (px/settle-layout! app)
     (is (= [:a]
@@ -169,7 +169,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/list-box-keyboard-probe.roo")
+     "../assets/roo/pixils/test/list-box-keyboard-probe.roo")
     (px/push-mode! app 'root-mode)
     (px/settle-layout! app)
     (px/set-active-state!
@@ -200,7 +200,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/list-box-keyboard-probe.roo")
+     "../assets/roo/pixils/test/list-box-keyboard-probe.roo")
     (px/push-mode! app 'root-mode)
     (px/settle-layout! app)
     (px/set-active-state!
@@ -222,7 +222,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/list-box-keyboard-probe.roo")
+     "../assets/roo/pixils/test/list-box-keyboard-probe.roo")
     (px/push-mode! app 'root-mode)
     (px/settle-layout! app)
     (px/set-active-state!
@@ -249,7 +249,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/list-box-keyboard-probe.roo")
+     "../assets/roo/pixils/test/list-box-keyboard-probe.roo")
     (px/push-mode! app 'root-mode)
     (px/settle-layout! app)
     (do
@@ -276,7 +276,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/list-box-keyboard-probe.roo")
+     "../assets/roo/pixils/test/list-box-keyboard-probe.roo")
     (px/push-mode! app 'root-mode)
     (px/settle-layout! app)
     (do
@@ -299,7 +299,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/list-box-activation-probe.roo")
+     "../assets/roo/pixils/test/list-box-activation-probe.roo")
     (px/push-mode! app 'root-mode)
     (px/settle-layout! app)
     (px/click! app
@@ -328,7 +328,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/list-box-reorder-probe.roo")
+     "../assets/roo/pixils/test/list-box-reorder-probe.roo")
     (px/push-mode! app 'root-mode)
     (px/settle-layout! app)
     (let [list-box (px/find-view app "ui/list-box")
@@ -393,7 +393,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/list-box-userspace-state-probe.roo")
+     "../assets/roo/pixils/test/list-box-userspace-state-probe.roo")
     (px/push-mode! app 'root-mode)
     (px/settle-layout! app)
     (px/click! app
@@ -527,7 +527,7 @@
                                  :render-backend false})]
       (px/eval-file!
        app
-       "pixils/test/list-box-custom-item-probe.roo")
+       "../assets/roo/pixils/test/list-box-custom-item-probe.roo")
       (px/push-mode! app 'inherited-list-item-mode)
       (px/settle-layout! app)))
 
@@ -555,7 +555,7 @@
                                  :render-backend false})]
       (px/eval-file!
        app
-       "pixils/test/list-box-custom-item-probe.roo")
+       "../assets/roo/pixils/test/list-box-custom-item-probe.roo")
       (px/push-mode! app 'overridden-list-item-mode)
       (px/settle-layout! app)))
 
@@ -585,7 +585,7 @@
                                  :render-backend false})]
       (px/eval-file!
        app
-       "pixils/test/list-box-custom-item-probe.roo")
+       "../assets/roo/pixils/test/list-box-custom-item-probe.roo")
       (px/push-mode! app 'item-context-menu-mode)
       (px/settle-layout! app)))
 

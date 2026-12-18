@@ -9,7 +9,7 @@
                                :buffer-width 160
                                :buffer-height 120
                                :render-backend false})]
-    (px/eval-file! app "pixils/test/collapsible-probe.roo")
+    (px/eval-file! app "../assets/roo/pixils/test/collapsible-probe.roo")
     (px/push-mode! app mode)
     (px/settle-layout! app)
     app))

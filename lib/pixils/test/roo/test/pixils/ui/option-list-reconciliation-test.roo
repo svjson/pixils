@@ -10,7 +10,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/option-list-reconciliation-probe.roo")
+     "../assets/roo/pixils/test/option-list-reconciliation-probe.roo")
     (px/push-mode! app 'option-list-reconciliation-root)
     (px/settle-layout! app)
     (let [scroll-pane (px/find-view app "ui/scroll-pane")

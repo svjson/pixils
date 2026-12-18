@@ -8,7 +8,7 @@
     (let [app (px/make-app {:package-root "../.."
                                  :buffer-width 180 :buffer-height 160
                                  :render-backend false})]
-      (px/eval-file! app "pixils/test/option-item-hover-probe.roo")
+      (px/eval-file! app "../assets/roo/pixils/test/option-item-hover-probe.roo")
       (px/push-mode! app 'root-mode)
       (px/settle-layout! app)
       app))
@@ -49,7 +49,7 @@
     (let [app (px/make-app {:package-root "../.."
                                  :buffer-width 180 :buffer-height 160
                                  :render-backend false})]
-      (px/eval-file! app "pixils/test/option-item-hover-probe.roo")
+      (px/eval-file! app "../assets/roo/pixils/test/option-item-hover-probe.roo")
       (px/push-mode-with-overrides! app
                                          'root-mode
                                          {}

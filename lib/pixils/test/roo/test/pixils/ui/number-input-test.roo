@@ -44,7 +44,7 @@
                                  :buffer-width 160
                                  :buffer-height 120
                                  :render-backend false})]
-      (px/eval-file! app "pixils/test/input-userspace-state-probe.roo")
+      (px/eval-file! app "../assets/roo/pixils/test/input-userspace-state-probe.roo")
       (px/push-mode! app 'number-input-userspace-state-mode)
       (px/settle-layout! app)
       app))
@@ -71,7 +71,7 @@
                                  :buffer-width 160
                                  :buffer-height 120
                                  :render-backend false})]
-      (px/eval-file! app "pixils/test/input-userspace-state-probe.roo")
+      (px/eval-file! app "../assets/roo/pixils/test/input-userspace-state-probe.roo")
       (px/push-mode! app 'number-input-userspace-state-mode)
       (px/settle-layout! app)
       app))
@@ -110,7 +110,7 @@
                                  :buffer-width 160
                                  :buffer-height 120
                                  :render-backend false})]
-      (px/eval-file! app "pixils/test/input-userspace-state-probe.roo")
+      (px/eval-file! app "../assets/roo/pixils/test/input-userspace-state-probe.roo")
       (px/push-mode! app 'blur-number-input-userspace-state-mode)
       (px/settle-layout! app)
       app))

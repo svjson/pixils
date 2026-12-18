@@ -26,7 +26,7 @@
                                  :buffer-width 320
                                  :buffer-height 240
                                  :render-backend false})]
-      (px/eval-file! app "pixils/test/combo-box-probe.roo")
+      (px/eval-file! app "../assets/roo/pixils/test/combo-box-probe.roo")
       (px/push-mode! app 'combo-box-short-options-root)
       (px/settle-layout! app)
       app))

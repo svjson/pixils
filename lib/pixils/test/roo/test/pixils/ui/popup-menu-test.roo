@@ -9,7 +9,7 @@
                                :buffer-width 180
                                :buffer-height 140
                                :render-backend false})]
-    (px/eval-file! app "pixils/test/popup-menu-probe.roo")
+    (px/eval-file! app "../assets/roo/pixils/test/popup-menu-probe.roo")
     (px/push-mode! app mode)
     (px/settle-layout! app)
     app))

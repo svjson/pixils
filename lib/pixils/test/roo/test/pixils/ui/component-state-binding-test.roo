@@ -9,7 +9,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/component-state-binding-probe.roo")
+     "../assets/roo/pixils/test/component-state-binding-probe.roo")
     (px/push-mode! app 'root-mode)
     (is (= 1
            (:value
@@ -33,7 +33,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/component-state-binding-probe.roo")
+     "../assets/roo/pixils/test/component-state-binding-probe.roo")
     (px/push-mode! app 'parent-driven-state-root-mode)
     (is (= 1
            (:value
@@ -57,7 +57,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/component-state-binding-probe.roo")
+     "../assets/roo/pixils/test/component-state-binding-probe.roo")
     (px/push-mode! app 'replacement-state-root-mode)
     (is (= 1
            (:value
@@ -81,7 +81,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/component-state-binding-probe.roo")
+     "../assets/roo/pixils/test/component-state-binding-probe.roo")
     (px/push-mode! app 'consuming-state-root-mode)
     (is (= :child
            (:produced
@@ -100,7 +100,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/component-state-binding-probe.roo")
+     "../assets/roo/pixils/test/component-state-binding-probe.roo")
     (px/push-mode! app 'consuming-ui-state-root-mode)
     (is (= :child
            (:produced
@@ -126,7 +126,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/component-state-binding-probe.roo")
+     "../assets/roo/pixils/test/component-state-binding-probe.roo")
     (px/push-mode! app 'projected-state-root-mode)
     (is (= {:parent 1
             :middle 1
@@ -162,7 +162,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/component-state-binding-probe.roo")
+     "../assets/roo/pixils/test/component-state-binding-probe.roo")
     (px/push-mode! app 'projected-component-state-root-mode)
     (is (= {:parent 1
             :middle 1

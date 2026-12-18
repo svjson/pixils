@@ -10,7 +10,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/child-mutation-probe.roo")
+     "../assets/roo/pixils/test/child-mutation-probe.roo")
     (px/push-mode! app 'child-removal-root)
     (is (some? (px/find-view app "removable-child")))
     (is (some? (px/find-view app "retained-child")))
@@ -30,7 +30,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/child-mutation-probe.roo")
+     "../assets/roo/pixils/test/child-mutation-probe.roo")
     (px/push-mode! app 'child-reconciliation-root)
     (ui/set-ui-state! (head (ui/children (px/active-mode app)))
                       {:value 42})
@@ -54,7 +54,7 @@
                                :render-backend false})]
     (px/eval-file!
      app
-     "pixils/test/child-mutation-probe.roo")
+     "../assets/roo/pixils/test/child-mutation-probe.roo")
     (px/push-mode! app 'child-binding-reconciliation-root)
     (let [owner (px/find-view app "child-binding-reconciliation-owner")
           first-child (head (ui/children owner))]

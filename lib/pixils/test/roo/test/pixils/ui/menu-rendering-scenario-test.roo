@@ -18,17 +18,17 @@
 (defun app-for
   "Start a rendered menu scenario.
 
-  Args:
-  - `mode`: Scenario root mode.
+   Args:
+   - `mode`: Scenario root mode.
 
-  Returns:
-  A settled test application with a real render target."
+   Returns:
+   A settled test application with a real render target."
   [mode]
   (let [app (px/make-app {:package-root "../.."
                                :buffer-width 240
                                :buffer-height 180
                                :render-backend true})]
-    (px/eval-file! app "pixils/test/menu-rendering-probe.roo")
+    (px/eval-file! app "../assets/roo/pixils/test/menu-rendering-probe.roo")
     (px/push-mode! app mode)
     (px/settle-layout! app)
     app))
@@ -36,12 +36,12 @@
 (defun rendered-signature
   "Sample stable interior points from a view's rendered visual bounds.
 
-  Args:
-  - `app`: Rendered test application.
-  - `view`: Semantic component view.
+   Args:
+   - `app`: Rendered test application.
+   - `view`: Semantic component view.
 
-  Returns:
-  Five rendered colors spanning the view interior."
+   Returns:
+   Five rendered colors spanning the view interior."
   [app view]
   (let [{:keys [x y w h]} (:visual-bounds view)
         left (+ x (min 3 (dec w)))
@@ -59,12 +59,12 @@
 (defun rendered-background
   "Sample a row background away from its marker and label.
 
-  Args:
-  - `app`: Rendered test application.
-  - `view`: Semantic row view.
+   Args:
+   - `app`: Rendered test application.
+   - `view`: Semantic row view.
 
-  Returns:
-  The rendered color near the row's right edge."
+   Returns:
+   The rendered color near the row's right edge."
   [app {:keys [visual-bounds]}]
   (let [{:keys [x y w]} visual-bounds]
     (px/rendered-pixel app (+ x (- w 3)) (+ y 2))))
@@ -72,12 +72,12 @@
 (defun rendered-region-varies?
   "Report whether a visual region contains more than one rendered color.
 
-  Args:
-  - `app`: Rendered test application.
-  - `bounds`: Visual bounds to inspect.
+   Args:
+   - `app`: Rendered test application.
+   - `bounds`: Visual bounds to inspect.
 
-  Returns:
-  `true` when at least one pixel differs from the first pixel."
+   Returns:
+   `true` when at least one pixel differs from the first pixel."
   [app bounds]
   (let [{:keys [x y w h]} bounds
         pixels
@@ -94,11 +94,11 @@
 (defun open-first-popup!
   "Open the first menu through public pointer input.
 
-  Args:
-  - `app`: Settled rendered test application.
+   Args:
+   - `app`: Settled rendered test application.
 
-  Returns:
-  The updated application."
+   Returns:
+   The updated application."
   [app]
   (px/mouse-down-in! app
                           (head (px/find-views app "ui/menu-bar-item"))
@@ -212,9 +212,7 @@
   (s/when []
     (let [app (open-first-popup!
                (app-for 'menu-rendering-windows-3-root))
-          parent-popup
-          (px/find-view app "ui/popup-menu-outer")
-          parent-bounds (:visual-bounds parent-popup)
+          parent-bounds (:visual-bounds (px/find-view app "ui/popup-menu-outer"))
           rows (px/find-views app "ui/popup-menu-item")
           open-row (head rows)
           recent-row (nth rows 1)

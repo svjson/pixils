@@ -12,7 +12,7 @@
                                :buffer-width 160
                                :buffer-height 120
                                :render-backend false})]
-    (px/eval-file! app "pixils/test/text-input-interaction-probe.roo")
+    (px/eval-file! app "../assets/roo/pixils/test/text-input-interaction-probe.roo")
     (px/push-mode! app mode)
     (px/settle-layout! app)
     app))
@@ -34,7 +34,7 @@
                                  :buffer-width 160
                                  :buffer-height 120
                                  :render-backend false})]
-      (px/eval-file! app "pixils/test/input-userspace-state-probe.roo")
+      (px/eval-file! app "../assets/roo/pixils/test/input-userspace-state-probe.roo")
       (px/push-mode! app 'text-input-userspace-state-mode)
       (px/settle-layout! app)
       app))

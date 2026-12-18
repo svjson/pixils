@@ -13,7 +13,7 @@
                                  :buffer-width 120
                                  :buffer-height 60
                                  :render-backend false})]
-      (px/eval-file! app "pixils/test/option-item-probe.roo")
+      (px/eval-file! app "../assets/roo/pixils/test/option-item-probe.roo")
       (px/push-mode! app 'option-item-root)
       (px/settle-layout! app)
       app))
