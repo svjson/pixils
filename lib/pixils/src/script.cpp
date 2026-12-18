@@ -41,8 +41,7 @@ namespace Pixils
     }
 
     std::unique_ptr<Roo::NamespaceSource> make_namespace_source(
-      Roo::FileSystem* application_fs,
-      const std::vector<Roo::NamespaceRoot>& namespace_roots)
+      std::unique_ptr<Roo::NamespaceSource> application_source)
     {
       std::vector<std::unique_ptr<Roo::NamespaceSource>> sources;
       sources.push_back(std::make_unique<Roo::FileSystemNamespaceSource>(
@@ -50,10 +49,7 @@ namespace Pixils
         std::vector<std::string>{".roo"},
         std::vector<Roo::NamespaceRoot>{{"pixils.ui.theme", "ui/themes"},
                                         {"pixils.ui", "ui"}}));
-      sources.push_back(
-        std::make_unique<Roo::FileSystemNamespaceSource>(application_fs,
-                                                         std::vector<std::string>{".roo"},
-                                                         namespace_roots));
+      sources.push_back(std::move(application_source));
       return std::make_unique<Roo::OrderedNamespaceSource>(std::move(sources));
     }
 
@@ -163,8 +159,13 @@ namespace Pixils
     Roo::Runtime roo_runtime(default_namespace,
                              std::move(rtconfig.native_namespaces),
                              std::move(fs));
-    roo_runtime.set_namespace_source(
-      make_namespace_source(application_fs, rtconfig.namespace_roots));
+    auto application_source = std::move(rtconfig.namespace_source);
+    if (!application_source)
+    {
+      application_source = std::make_unique<Roo::FileSystemNamespaceSource>(
+        application_fs, std::vector<std::string>{".roo"}, rtconfig.namespace_roots);
+    }
+    roo_runtime.set_namespace_source(make_namespace_source(std::move(application_source)));
     initialize_roo_runtime(ctx, roo_runtime, rtconfig.asset_base_path);
     roo_runtime.eval("(ns " + default_namespace + ")");
     for (auto& file_name : source_files)
@@ -206,8 +207,13 @@ namespace Pixils
     auto roo_runtime = std::make_unique<Roo::Runtime>(default_namespace,
                                                       std::move(rtconfig.native_namespaces),
                                                       std::move(fs));
-    roo_runtime->set_namespace_source(
-      make_namespace_source(application_fs, rtconfig.namespace_roots));
+    auto application_source = std::move(rtconfig.namespace_source);
+    if (!application_source)
+    {
+      application_source = std::make_unique<Roo::FileSystemNamespaceSource>(
+        application_fs, std::vector<std::string>{".roo"}, rtconfig.namespace_roots);
+    }
+    roo_runtime->set_namespace_source(make_namespace_source(std::move(application_source)));
     initialize_roo_runtime(ctx, *roo_runtime, rtconfig.asset_base_path);
     roo_runtime->eval("(ns " + default_namespace + ")");
     for (auto& file_name : source_files)

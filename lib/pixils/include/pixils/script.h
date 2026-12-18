@@ -16,6 +16,7 @@ namespace Pixils
     std::vector<std::unique_ptr<Roo::Namespace>> native_namespaces;
     std::vector<std::string> load_path;
     std::unique_ptr<Roo::FileSystem> file_system;
+    std::unique_ptr<Roo::NamespaceSource> namespace_source;
     std::vector<Roo::NamespaceRoot> namespace_roots;
     std::string asset_base_path = ".";
     std::vector<std::string> arguments;
