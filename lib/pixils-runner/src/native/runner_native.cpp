@@ -16,6 +16,7 @@
 #include <roo/exec.h>
 #include <roo/form.h>
 #include <roo/io/dir_root_file_system.h>
+#include <roo/io/file_system_namespace_source.h>
 #include <roo/namespace.h>
 #include <roo/reader.h>
 #include <roo/runtime/dict.h>
@@ -113,10 +114,10 @@ namespace
     auto canonical_path = std::filesystem::canonical(script_path);
     auto script_dir = canonical_path.parent_path();
     return LaunchTarget{
-      .asset_base_path = script_dir,
+      .asset_base_path = {},
       .load_path = {script_dir.string()},
       .namespace_roots = {},
-      .source_files = {canonical_path.filename().string()},
+      .source_files = {canonical_path.string()},
       .entry_points = {},
       .package_plan = std::nullopt,
     };
@@ -128,14 +129,10 @@ namespace
     auto manifest =
       Roo::Package::read_manifest(manifest_fs, (package_root / "package.edn").string());
     auto plan = Roo::Package::resolve_load_plan(manifest_fs, package_root.string());
-    auto asset_base_path = package_root;
+    std::filesystem::path asset_base_path;
     if (auto asset_base = configured_asset_base(manifest.config))
     {
       asset_base_path = std::filesystem::canonical(package_root / *asset_base);
-    }
-    else if (!manifest.load_roots.empty())
-    {
-      asset_base_path = package_root / manifest.load_roots.front();
     }
 
     LaunchTarget target{
@@ -156,7 +153,7 @@ namespace
       {
         auto script_dir = script_path->parent_path();
         target.load_path.insert(target.load_path.begin(), script_dir.string());
-        target.source_files = {script_path->filename().string()};
+        target.source_files = {script_path->string()};
       }
     }
 
@@ -251,6 +248,13 @@ namespace
                                {
                                  cfg->load_path = target.load_path;
                                  cfg->namespace_roots = target.namespace_roots;
+                                 cfg->file_system = std::make_unique<Roo::DirRootFileSystem>(
+                                   std::filesystem::current_path().string());
+                                 cfg->namespace_source =
+                                   std::make_unique<Roo::FileSystemNamespaceSource>(
+                                     std::make_unique<Roo::DirRootFileSystem>(target.load_path),
+                                     std::vector<std::string>{".roo"},
+                                     target.namespace_roots);
                                  cfg->asset_base_path = target.asset_base_path.string();
                                  cfg->arguments = arguments;
                                },
@@ -296,14 +300,7 @@ namespace
       }
       return base.lexically_normal();
     }
-    if (package->load_roots.empty()) return ".";
-    const auto relative = std::filesystem::path(package->load_roots.front())
-                            .lexically_relative(package->package_root);
-    if (relative.empty() || *relative.begin() == "..")
-    {
-      throw Roo::RooException("Compiled Pixils load root is outside its package.");
-    }
-    return relative.lexically_normal();
+    return {};
   }
 
   void run_compiled_target(const Roo::Package::ApplicationRuntimeSpec& spec,
