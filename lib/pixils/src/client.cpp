@@ -13,6 +13,7 @@
 #include <pixils/runtime/mode.h>
 #include <pixils/runtime/view.h>
 #include <pixils/sdl_render.h>
+#include <pixils/virtual_gamepad.h>
 
 #include <SDL3/SDL_blendmode.h>
 #include <SDL3/SDL_gamepad.h>
@@ -20,8 +21,10 @@
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_pixels.h>
 #include <SDL3/SDL_render.h>
+#include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_surface.h>
 #include <SDL3/SDL_timer.h>
+#include <SDL3/SDL_touch.h>
 #include <SDL3/SDL_video.h>
 #include <algorithm>
 #include <chrono>
@@ -60,6 +63,13 @@ namespace Pixils
     if (init_mode)
     {
       this->program = &Pixils::load_program(roo_runtime, session);
+      virtual_gamepad = std::make_unique<VirtualGamepad>();
+      int gamepad_count = 0;
+      SDL_JoystickID* connected_gamepads = SDL_GetGamepads(&gamepad_count);
+      for (int i = 0; i < gamepad_count; ++i)
+        add_gamepad(connected_gamepads[i]);
+      SDL_free(connected_gamepads);
+      reconcile_virtual_gamepad();
       if (this->program->vsync && !SDL_GetHint(SDL_HINT_RENDER_VSYNC) &&
           !SDL_SetRenderVSync(ctx.renderer,
                               *this->program->vsync ? 1 : SDL_RENDERER_VSYNC_DISABLED))
@@ -90,6 +100,7 @@ namespace Pixils
     {
       if (gamepad.handle) SDL_CloseGamepad(gamepad.handle);
     }
+    virtual_gamepad.reset();
     for (auto& [_, cursor] : cursor_cache)
     {
       if (cursor) SDL_DestroyCursor(cursor);
@@ -139,6 +150,7 @@ namespace Pixils
       auto frame_start = StatsClock::now();
 
       ctx.begin_frame(program->get_display());
+      reconcile_virtual_gamepad();
 
       events.clear_transients();
 
@@ -157,9 +169,11 @@ namespace Pixils
           break;
         case SDL_EVENT_GAMEPAD_ADDED:
           add_gamepad(event.gdevice.which);
+          reconcile_virtual_gamepad();
           break;
         case SDL_EVENT_GAMEPAD_REMOVED:
           remove_gamepad(event.gdevice.which);
+          reconcile_virtual_gamepad();
           break;
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
           events.do_gamepad_button_down(gamepad_source(event.gbutton.which), event.gbutton);
@@ -170,8 +184,29 @@ namespace Pixils
         case SDL_EVENT_GAMEPAD_AXIS_MOTION:
           events.do_gamepad_axis_motion(gamepad_source(event.gaxis.which), event.gaxis);
           break;
+        case SDL_EVENT_FINGER_DOWN:
+        case SDL_EVENT_FINGER_MOTION:
+        case SDL_EVENT_FINGER_UP:
+        case SDL_EVENT_FINGER_CANCELED:
+          if (virtual_gamepad && virtual_gamepad->active() &&
+              event.tfinger.windowID == SDL_GetWindowID(ctx.window))
+            virtual_gamepad->handle_touch(event.tfinger,
+                                          ctx.window_rect.w,
+                                          ctx.window_rect.h);
+          break;
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+          if (virtual_gamepad && virtual_gamepad->active()) virtual_gamepad->release_all();
+          break;
         case SDL_EVENT_MOUSE_MOTION:
         {
+          if (virtual_gamepad && virtual_gamepad->active() &&
+              event.motion.which == SDL_TOUCH_MOUSEID &&
+              virtual_gamepad->consumes_touch_mouse(event.type,
+                                                    event.motion.x,
+                                                    event.motion.y,
+                                                    ctx.window_rect.w,
+                                                    ctx.window_rect.h))
+            break;
           Point pos = ctx.window_to_buffer_point(program->get_display(),
                                                  event.motion.x,
                                                  event.motion.y);
@@ -180,6 +215,14 @@ namespace Pixils
         }
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         {
+          if (virtual_gamepad && virtual_gamepad->active() &&
+              event.button.which == SDL_TOUCH_MOUSEID &&
+              virtual_gamepad->consumes_touch_mouse(event.type,
+                                                    event.button.x,
+                                                    event.button.y,
+                                                    ctx.window_rect.w,
+                                                    ctx.window_rect.h))
+            break;
           Point pos = ctx.window_to_buffer_point(program->get_display(),
                                                  event.button.x,
                                                  event.button.y);
@@ -189,6 +232,14 @@ namespace Pixils
         }
         case SDL_EVENT_MOUSE_BUTTON_UP:
         {
+          if (virtual_gamepad && virtual_gamepad->active() &&
+              event.button.which == SDL_TOUCH_MOUSEID &&
+              virtual_gamepad->consumes_touch_mouse(event.type,
+                                                    event.button.x,
+                                                    event.button.y,
+                                                    ctx.window_rect.w,
+                                                    ctx.window_rect.h))
+            break;
           Point pos = ctx.window_to_buffer_point(program->get_display(),
                                                  event.button.x,
                                                  event.button.y);
@@ -242,6 +293,14 @@ namespace Pixils
       }
 
       ctx.flush_buffer(program->get_display());
+
+      reconcile_virtual_gamepad();
+
+      if (virtual_gamepad && virtual_gamepad->active())
+      {
+        ctx.set_render_target(nullptr);
+        virtual_gamepad->render(ctx.renderer, ctx.window_rect.w, ctx.window_rect.h);
+      }
 
       if (console->get_open_state() == ConsoleOverlay::State::OPEN ||
           console->get_open_state() == ConsoleOverlay::OPENING ||
@@ -686,7 +745,9 @@ namespace Pixils
   {
     if (gamepads.contains(instance_id)) return;
     gamepads.emplace(instance_id,
-                     GamepadConnection{SDL_OpenGamepad(instance_id), Roo::Constant::NIL});
+                     GamepadConnection{SDL_OpenGamepad(instance_id),
+                                       Roo::Constant::NIL,
+                                       SDL_IsJoystickVirtual(instance_id)});
   }
 
   void Client::remove_gamepad(SDL_JoystickID instance_id)
@@ -706,5 +767,20 @@ namespace Pixils
       gamepad.source = Roo::keyword("gamepad/" + std::to_string(next_gamepad_source++));
     }
     return gamepad.source;
+  }
+
+  bool Client::has_physical_gamepad() const
+  {
+    for (const auto& [_, gamepad] : gamepads)
+    {
+      if (gamepad.handle && !gamepad.virtual_device) return true;
+    }
+    return false;
+  }
+
+  void Client::reconcile_virtual_gamepad()
+  {
+    if (virtual_gamepad && program)
+      virtual_gamepad->configure(program->virtual_gamepad, has_physical_gamepad());
   }
 } // namespace Pixils

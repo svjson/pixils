@@ -7,6 +7,7 @@
 #include <pixils/hook_context.h>
 #include <pixils/runtime/session.h>
 #include <pixils/ui/style.h>
+#include <pixils/virtual_gamepad.h>
 
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_mouse.h>
@@ -42,6 +43,7 @@ namespace Pixils
     {
       SDL_Gamepad* handle = nullptr;
       Roo::sptr_val source = Roo::Constant::NIL;
+      bool virtual_device = false;
     };
 
     Roo::Runtime& roo;
@@ -52,6 +54,7 @@ namespace Pixils
     Program* program = nullptr;
 
     std::unique_ptr<ConsoleOverlay> console = nullptr;
+    std::unique_ptr<VirtualGamepad> virtual_gamepad = nullptr;
     std::unique_ptr<Text::Renderer> stats_text_renderer = nullptr;
     bool stats_overlay_visible = false;
     double last_frame_time_ms = 0.0;
@@ -84,6 +87,8 @@ namespace Pixils
     void handle_keyup(SDL_KeyboardEvent& event);
     void add_gamepad(SDL_JoystickID instance_id);
     void remove_gamepad(SDL_JoystickID instance_id);
+    bool has_physical_gamepad() const;
+    void reconcile_virtual_gamepad();
     Roo::sptr_val gamepad_source(SDL_JoystickID instance_id);
     void update_cursor();
     SDL_Cursor* system_cursor(UI::SystemCursor cursor);

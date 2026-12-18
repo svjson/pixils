@@ -38,3 +38,53 @@ TEST_F(DefProgramTest, vsync_rejects_non_boolean)
 {
   EXPECT_THROW(runtime.eval("(pixils/defprogram app {:vsync :on})"), Roo::TypeError);
 }
+
+TEST_F(DefProgramTest, virtual_gamepad_is_opt_in)
+{
+  runtime.eval(R"(
+    (pixils/defprogram default {})
+    (pixils/defprogram enabled {:virtual-gamepad {:enabled true
+                                                 :disable-when-controller-connected true}})
+    (pixils/defprogram disabled {:virtual-gamepad {:enabled false}})
+  )");
+
+  auto program = [this](const char* name) -> Pixils::Program&
+  {
+    return Roo::obj<Pixils::Program>(
+      *runtime.eval(std::string("(get pixils/programs '") + name + ")"));
+  };
+  EXPECT_FALSE(program("default").virtual_gamepad.enabled);
+  EXPECT_TRUE(program("enabled").virtual_gamepad.enabled);
+  EXPECT_TRUE(program("enabled").virtual_gamepad.disable_when_controller_connected);
+  EXPECT_FALSE(program("disabled").virtual_gamepad.enabled);
+  EXPECT_FALSE(program("disabled").virtual_gamepad.disable_when_controller_connected);
+  EXPECT_THROW(runtime.eval("(pixils/defprogram invalid {:virtual-gamepad :on})"),
+               Roo::TypeError);
+  EXPECT_THROW(runtime.eval("(pixils/defprogram invalid {:virtual-gamepad true})"),
+               Roo::TypeError);
+}
+
+TEST_F(DefProgramTest, virtual_gamepad_config_can_be_replaced_at_runtime)
+{
+  runtime.eval("(pixils/defprogram app {:virtual-gamepad {:enabled true}})");
+  auto program_val = runtime.eval("(get pixils/programs 'app)");
+  Pixils::Program& program = Roo::obj<Pixils::Program>(*program_val);
+
+  runtime.eval(R"(
+    (assoc! (get pixils/programs 'app) :virtual-gamepad
+            {:enabled true :disable-when-controller-connected true})
+  )");
+  EXPECT_TRUE(program.virtual_gamepad.enabled);
+  EXPECT_TRUE(program.virtual_gamepad.disable_when_controller_connected);
+  EXPECT_EQ(runtime.eval("(get-in (get pixils/programs 'app) [:virtual-gamepad :enabled])")
+              ->to_string(),
+            "true");
+
+  runtime.eval("(assoc! (get pixils/programs 'app) :virtual-gamepad {:enabled false})");
+  EXPECT_FALSE(program.virtual_gamepad.enabled);
+  EXPECT_FALSE(program.virtual_gamepad.disable_when_controller_connected);
+  EXPECT_THROW(
+    runtime.eval("(assoc! (get pixils/programs 'app) :virtual-gamepad {:enabled :on})"),
+    Roo::TypeError);
+  EXPECT_FALSE(program.virtual_gamepad.enabled);
+}

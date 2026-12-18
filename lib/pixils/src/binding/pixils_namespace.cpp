@@ -5,6 +5,7 @@
 #include <pixils/asset/registry.h>
 #include <pixils/binding/color_namespace.h>
 #include <pixils/binding/component_definition.h>
+#include <pixils/binding/font_namespace.h>
 #include <pixils/binding/mode_definition.h>
 #include <pixils/binding/point_namespace.h>
 #include <pixils/binding/rect_namespace.h>
@@ -17,7 +18,6 @@
 #include <pixils/font_registry.h>
 #include <pixils/frame_events.h>
 #include <pixils/runtime/mode.h>
-#include <pixils/binding/font_namespace.h>
 #include <pixils/runtime/state.h>
 #include <pixils/runtime/view.h>
 #include <pixils/ui/view_geometry.h>
@@ -101,6 +101,19 @@ namespace Pixils::Script
 
   namespace
   {
+    VirtualGamepadConfig parse_virtual_gamepad_config(Roo::Context& ctx,
+                                                      const Roo::sptr_val& value)
+    {
+      if (!value || value->type != Roo::Value::Type::MAP)
+        throw Roo::TypeError("Program :virtual-gamepad must be a map");
+      Roo::MapSchema schema({},
+                            {{"enabled", &Roo::Type::BOOL},
+                             {"disable-when-controller-connected", &Roo::Type::BOOL}});
+      auto opts = schema.bind(ctx, *value);
+      return {opts.boolean("enabled", false),
+              opts.boolean("disable-when-controller-connected", false)};
+    }
+
     void set_runtime_map_key_property(Roo::sptr_val& target,
                                       const Roo::sptr_val& property,
                                       const Roo::sptr_val& value)
@@ -303,6 +316,7 @@ namespace Pixils::Script
                                    {"theme-variant", &Roo::Type::ANY},
                                    {"target-frame-rate", &Roo::Type::NUMBER},
                                    {"vsync", &Roo::Type::BOOL},
+                                   {"virtual-gamepad", &Roo::Type::MAP},
                                    {"pointer", &Roo::Type::KEYWORD}});
 
     SFORM_LOWER_IMPL(DefProgramForm)
@@ -362,6 +376,12 @@ namespace Pixils::Script
       if (opts.contains("vsync"))
       {
         Roo::obj<Program>(*program).vsync = opts.boolean("vsync");
+      }
+
+      if (opts.contains("virtual-gamepad"))
+      {
+        Roo::obj<Program>(*program).virtual_gamepad =
+          parse_virtual_gamepad_config(*ctx.ctx, opts.val("virtual-gamepad"));
       }
 
       set_runtime_map_key_property(programs, Roo::symbol(name), program);
@@ -1251,6 +1271,7 @@ namespace Pixils::Script
                       (display),
                       (theme),
                       ("theme-variant", theme_variant),
+                      (rw, "virtual-gamepad", virtual_gamepad),
                       ("target-frame-rate", target_frame_rate));
 
   NOBJ_PROP_GET__METHOD(ProgramAdapter, name);
@@ -1292,6 +1313,20 @@ namespace Pixils::Script
   {
     if (!get_object().theme_variant) return Roo::Constant::NIL;
     return Roo::keyword(*get_object().theme_variant);
+  }
+
+  NOBJ_PROP_GET(ProgramAdapter, virtual_gamepad)
+  {
+    const auto& config = get_object().virtual_gamepad;
+    return Roo::map({Roo::keyword("enabled"),
+                     Roo::boolean(config.enabled),
+                     Roo::keyword("disable-when-controller-connected"),
+                     Roo::boolean(config.disable_when_controller_connected)});
+  }
+
+  NOBJ_PROP_SET(ProgramAdapter, virtual_gamepad)
+  {
+    get_object().virtual_gamepad = parse_virtual_gamepad_config(*ctx, value);
   }
 
   NOBJ_PROP_GET__FIELD(ProgramAdapter, target_frame_rate);

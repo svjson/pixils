@@ -3,6 +3,7 @@
 #define PIXILS__PROGRAM_H
 
 #include "display.h"
+#include "virtual_gamepad_config.h"
 
 #include <optional>
 #include <roo/runtime/value.h>
@@ -34,6 +35,7 @@ namespace Pixils
     std::optional<std::vector<std::string>> theme = std::nullopt;
     std::optional<std::string> theme_variant = std::nullopt;
     bool pointer_visible = true;
+    VirtualGamepadConfig virtual_gamepad;
     int target_frame_rate = DEFAULT_TARGET_FRAME_RATE;
     std::optional<bool> vsync = std::nullopt;
 

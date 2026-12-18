@@ -12,6 +12,7 @@ set(PIXILS_ROO_INSTALLED_PACKAGE_ROOT "$ENV{HOME}/.local/share/roo/pkg")
 find_program(ROO_EXECUTABLE NAMES roo REQUIRED)
 
 file(GLOB_RECURSE TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
+list(FILTER TEST_SOURCES EXCLUDE REGEX "/virtual_gamepad_test\\.cpp$")
 
 add_executable(testpixils ${TEST_SOURCES})
 add_dependencies(testpixils pixils_roo_native pixils_runner_roo_native)
@@ -68,6 +69,18 @@ endif()
 
 gtest_discover_tests(testpixils
   WORKING_DIRECTORY "${PIXILS_REPO_ROOT}"
+  PROPERTIES
+    LABELS core
+)
+
+add_executable(test_virtual_gamepad
+  tests/main.cpp
+  tests/virtual_gamepad_test.cpp
+  ../src/virtual_gamepad.cpp
+)
+target_include_directories(test_virtual_gamepad PRIVATE ../include)
+target_link_libraries(test_virtual_gamepad PRIVATE gtest SDL3::SDL3)
+gtest_discover_tests(test_virtual_gamepad
   PROPERTIES
     LABELS core
 )

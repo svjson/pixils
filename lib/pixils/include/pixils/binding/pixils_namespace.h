@@ -11,12 +11,12 @@
 #include <pixils/ui/theme.h>
 
 #include <memory>
-#include <string>
-#include <vector>
 #include <roo/exec.h>
 #include <roo/host/object.h>
 #include <roo/namespace.h>
 #include <roo/type.h>
+#include <string>
+#include <vector>
 
 namespace Pixils::UI
 {
@@ -939,10 +939,11 @@ namespace Pixils::Script
                  Runtime::ModeComposition,
                  (render, update, interaction));
   /*! @brief Roo HostObject Adapter for Program */
-  NATIVE_ADAPTER(ProgramAdapter,
-                 Program,
-                 (name, display, initial_mode, theme, theme_variant, target_frame_rate),
-                 (display));
+  NATIVE_ADAPTER(
+    ProgramAdapter,
+    Program,
+    (name, display, initial_mode, theme, theme_variant, virtual_gamepad, target_frame_rate),
+    (display, virtual_gamepad));
   /*! @brief Roo HostObject Adapter for RenderContext */
   NATIVE_ADAPTER(RenderContextAdapter, RenderContext, (pixel_size, buffer_dim));
   /*! @brief Roo HostObject Adapter for Resolution */
@@ -956,8 +957,7 @@ namespace Pixils::Script
                              const std::vector<std::string>& arguments = {});
 
    private:
-    PixilsNamespace(Roo::sptr_val render_context,
-                    const std::vector<std::string>& arguments);
+    PixilsNamespace(Roo::sptr_val render_context, const std::vector<std::string>& arguments);
   };
 
 } // namespace Pixils::Script
