@@ -29,6 +29,7 @@
 #include <roo/exec.h>
 #include <roo/host/object.h>
 #include <roo/io/dir_root_file_system.h>
+#include <roo/io/file_system_namespace_source.h>
 #include <roo/namespace.h>
 #include <roo/runtime/dict.h>
 #include <roo/runtime/value.h>
@@ -136,6 +137,15 @@ namespace
                                          {
                                            cfg->load_path = target.load_path;
                                            cfg->namespace_roots = target.namespace_roots;
+                                           cfg->file_system =
+                                             std::make_unique<Roo::DirRootFileSystem>(
+                                               std::filesystem::current_path().string());
+                                           cfg->namespace_source =
+                                             std::make_unique<Roo::FileSystemNamespaceSource>(
+                                               std::make_unique<Roo::DirRootFileSystem>(
+                                                 target.load_path),
+                                               std::vector<std::string>{".roo"},
+                                               target.namespace_roots);
                                            cfg->asset_base_path =
                                              target.asset_base_path.string();
                                          },
@@ -496,14 +506,10 @@ namespace
       Roo::Package::read_manifest(manifest_fs, (root / "package.edn").string());
     auto plan = Roo::Package::resolve_load_plan(manifest_fs, root.string());
 
-    auto asset_base_path = root;
+    std::filesystem::path asset_base_path;
     if (auto explicit_asset_base = optional_string_property(opts, "asset-base-path"))
     {
       asset_base_path = std::filesystem::canonical(*explicit_asset_base);
-    }
-    else if (!manifest.load_roots.empty())
-    {
-      asset_base_path = root / manifest.load_roots.front();
     }
 
     auto entry_points = string_vector_property(opts, "entry-points");
