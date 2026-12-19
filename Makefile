@@ -23,8 +23,11 @@ ANDROID_CMAKE_PREFIXES = $(abspath $(ROO_ANDROID_SDK));$(abspath $(ANDROID_DEPS)
 ANDROID_APK_BUILD_DIR := $(ANDROID_BUILD_DIR)/apk
 ANDROID_APK_JNI_DIR := $(abspath $(ANDROID_APK_BUILD_DIR)/jniLibs)
 ANDROID_APK_NATIVE_DIR := $(ANDROID_APK_JNI_DIR)/arm64-v8a
+ANDROID_APK_RES_DIR := $(abspath $(ANDROID_APK_BUILD_DIR)/res)
 ANDROID_APK_BRIDGE := $(ANDROID_APK_BUILD_DIR)/bridge/libmain.so
 ANDROID_APK_OUTPUT ?= $(ANDROID_APK_BUILD_DIR)/app-debug.apk
+ANDROID_APK_ICON ?=
+ANDROID_APK_HAS_ICON = $(if $(strip $(ANDROID_APK_ICON)),true,false)
 ANDROID_APK_VERSION_CODE ?= 1
 ANDROID_APK_VERSION_NAME ?= 0.1.0
 ANDROID_APK_ORIENTATION ?= sensorLandscape
@@ -213,6 +216,8 @@ package-android-arm64: $(ANDROID_SDK_PLATFORM) $(ANDROID_DEPS)/SDL3/.ready $(AND
 		--search-dir "$(ANDROID_NDK_LIB_DIR)" \
 		--readelf "$(ANDROID_READ_ELF)" \
 		--output "$(ANDROID_APK_NATIVE_DIR)"
+	"$(ANDROID_JAVA_HOME)/bin/java" -Djava.awt.headless=true \
+		android/LauncherIcons.java "$(ANDROID_APK_RES_DIR)" "$(ANDROID_APK_ICON)"
 	JAVA_HOME="$(ANDROID_JAVA_HOME)" ANDROID_HOME="$(ANDROID_HOME)" \
 		./android/gradlew --no-daemon --max-workers=1 -p android \
 		:app:assembleDebug \
@@ -223,6 +228,8 @@ package-android-arm64: $(ANDROID_SDK_PLATFORM) $(ANDROID_DEPS)/SDL3/.ready $(AND
 		-PversionName="$(ANDROID_APK_VERSION_NAME)" \
 		-PscreenOrientation="$(ANDROID_APK_ORIENTATION)" \
 		-PnativeLibDir="$(ANDROID_APK_JNI_DIR)" \
+		-PiconResDir="$(ANDROID_APK_RES_DIR)" \
+		-PlauncherIconEnabled="$(ANDROID_APK_HAS_ICON)" \
 		-PsdlAar="$(abspath $(ANDROID_DOWNLOADS)/SDL3-3.4.14.aar)"
 	mkdir -p "$(dir $(ANDROID_APK_OUTPUT))"
 	cmake -E copy_if_different android/app/build/outputs/apk/debug/app-debug.apk "$(ANDROID_APK_OUTPUT)"
