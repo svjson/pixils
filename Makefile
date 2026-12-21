@@ -24,8 +24,10 @@ ANDROID_APK_BUILD_DIR := $(ANDROID_BUILD_DIR)/apk
 ANDROID_APK_JNI_DIR := $(abspath $(ANDROID_APK_BUILD_DIR)/jniLibs)
 ANDROID_APK_NATIVE_DIR := $(ANDROID_APK_JNI_DIR)/arm64-v8a
 ANDROID_APK_RES_DIR := $(abspath $(ANDROID_APK_BUILD_DIR)/res)
+ANDROID_APK_ASSET_DIR := $(abspath $(ANDROID_APK_BUILD_DIR)/assets)
 ANDROID_APK_BRIDGE := $(ANDROID_APK_BUILD_DIR)/bridge/libmain.so
 ANDROID_APK_OUTPUT ?= $(ANDROID_APK_BUILD_DIR)/app-debug.apk
+ANDROID_APK_DISTRIBUTION ?=
 ANDROID_APK_ICON ?=
 ANDROID_APK_HAS_ICON = $(if $(strip $(ANDROID_APK_ICON)),true,false)
 ANDROID_APK_VERSION_CODE ?= 1
@@ -203,7 +205,10 @@ package-android-arm64: $(ANDROID_SDK_PLATFORM) $(ANDROID_DEPS)/SDL3/.ready $(AND
 		-DCMAKE_TOOLCHAIN_FILE="$(abspath $(ANDROID_TOOLCHAIN))" \
 		-DANDROID_ABI=$(ANDROID_ABI) -DANDROID_PLATFORM=android-$(ANDROID_API) \
 		-DANDROID_STL=c++_shared -DCMAKE_BUILD_TYPE=Release \
-		-DGAME_LIBRARY="$(abspath $(ANDROID_APP_LIB))"
+		-DGAME_LIBRARY="$(abspath $(ANDROID_APP_LIB))" \
+		-DCMAKE_PREFIX_PATH="$(ANDROID_CMAKE_PREFIXES)" \
+		-DCMAKE_FIND_ROOT_PATH="$(ANDROID_CMAKE_PREFIXES)" \
+		-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY
 	cmake --build $(ANDROID_APK_BUILD_DIR)/bridge --target main --parallel 1
 	python3 android/stage_native_libraries.py \
 		--game-lib-dir "$(abspath $(dir $(ANDROID_APP_LIB)))" \
@@ -216,6 +221,9 @@ package-android-arm64: $(ANDROID_SDK_PLATFORM) $(ANDROID_DEPS)/SDL3/.ready $(AND
 		--search-dir "$(ANDROID_NDK_LIB_DIR)" \
 		--readelf "$(ANDROID_READ_ELF)" \
 		--output "$(ANDROID_APK_NATIVE_DIR)"
+	python3 android/stage_assets.py \
+		--distribution "$(ANDROID_APK_DISTRIBUTION)" \
+		--output "$(ANDROID_APK_ASSET_DIR)"
 	"$(ANDROID_JAVA_HOME)/bin/java" -Djava.awt.headless=true \
 		android/LauncherIcons.java "$(ANDROID_APK_RES_DIR)" "$(ANDROID_APK_ICON)"
 	JAVA_HOME="$(ANDROID_JAVA_HOME)" ANDROID_HOME="$(ANDROID_HOME)" \
@@ -228,8 +236,12 @@ package-android-arm64: $(ANDROID_SDK_PLATFORM) $(ANDROID_DEPS)/SDL3/.ready $(AND
 		-PversionName="$(ANDROID_APK_VERSION_NAME)" \
 		-PscreenOrientation="$(ANDROID_APK_ORIENTATION)" \
 		-PnativeLibDir="$(ANDROID_APK_JNI_DIR)" \
+		-PassetDir="$(ANDROID_APK_ASSET_DIR)" \
 		-PiconResDir="$(ANDROID_APK_RES_DIR)" \
 		-PlauncherIconEnabled="$(ANDROID_APK_HAS_ICON)" \
 		-PsdlAar="$(abspath $(ANDROID_DOWNLOADS)/SDL3-3.4.14.aar)"
+	python3 android/verify_assets.py \
+		--distribution "$(ANDROID_APK_DISTRIBUTION)" \
+		--apk android/app/build/outputs/apk/debug/app-debug.apk
 	mkdir -p "$(dir $(ANDROID_APK_OUTPUT))"
 	cmake -E copy_if_different android/app/build/outputs/apk/debug/app-debug.apk "$(ANDROID_APK_OUTPUT)"

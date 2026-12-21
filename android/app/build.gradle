@@ -28,11 +28,16 @@ android {
         main {
             jniLibs.srcDirs = [file(input('nativeLibDir'))]
             res.srcDirs = [file('src/main/res'), file(input('iconResDir'))]
+            assets.srcDirs = [file(input('assetDir'))]
         }
         if (input('launcherIconEnabled') == 'true') {
             debug.manifest.srcFile 'src/icon/AndroidManifest.xml'
             release.manifest.srcFile 'src/icon/AndroidManifest.xml'
         }
+    }
+
+    androidResources {
+        ignoreAssetsPatterns.add('')
     }
 
     packaging {
