@@ -333,8 +333,20 @@ namespace Pixils
         auto remaining = frame_budget - (pacing_start - frame_start);
         if (remaining > std::chrono::duration<double>::zero())
         {
-          auto nanoseconds = std::chrono::duration_cast<std::chrono::nanoseconds>(remaining);
-          SDL_DelayPrecise(static_cast<Uint64>(nanoseconds.count()));
+          if (program->frame_wait == Program::FrameWait::SPIN)
+          {
+            auto deadline = frame_start + frame_budget;
+            while (StatsClock::now() < deadline)
+            {
+              // Keep the thread runnable until the frame deadline.
+            }
+          }
+          else
+          {
+            auto nanoseconds =
+              std::chrono::duration_cast<std::chrono::nanoseconds>(remaining);
+            SDL_DelayPrecise(static_cast<Uint64>(nanoseconds.count()));
+          }
         }
       }
       last_pacing_wait_ms = elapsed_ms(pacing_start, StatsClock::now());
@@ -366,7 +378,9 @@ namespace Pixils
     lines.push_back(fixed_line("Update", last_update_time_ms, 2) + " ms");
     lines.push_back(fixed_line("Render", last_render_time_ms, 2) + " ms");
     lines.push_back(fixed_line("Present", last_present_time_ms, 2) + " ms");
-    lines.push_back(fixed_line("Wait", last_pacing_wait_ms, 1) + " ms");
+    const char* frame_wait =
+      program->frame_wait == Program::FrameWait::SPIN ? "spin" : "precise";
+    lines.push_back(fixed_line("Wait", last_pacing_wait_ms, 1) + " ms (" + frame_wait + ")");
 
     const char* renderer_name = SDL_GetRendererName(ctx.renderer);
     lines.push_back(std::string("Renderer ") + (renderer_name ? renderer_name : "unknown"));

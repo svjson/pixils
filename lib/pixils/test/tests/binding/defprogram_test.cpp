@@ -6,6 +6,41 @@
 
 using DefProgramTest = BaseFixture;
 
+TEST_F(DefProgramTest, frame_wait_defaults_to_precise)
+{
+  runtime.eval("(pixils/defprogram app {})");
+
+  auto program_val = runtime.eval("(get pixils/programs 'app)");
+  Pixils::Program& program = Roo::obj<Pixils::Program>(*program_val);
+  EXPECT_EQ(program.frame_wait, Pixils::Program::FrameWait::PRECISE);
+  EXPECT_EQ(runtime.eval("(get-in (get pixils/programs 'app) [:frame-wait])")->to_string(),
+            ":precise");
+}
+
+TEST_F(DefProgramTest, frame_wait_accepts_precise_and_spin)
+{
+  runtime.eval(R"(
+    (pixils/defprogram precise {:frame-wait :precise})
+    (pixils/defprogram spin {:frame-wait :spin})
+  )");
+
+  auto precise_val = runtime.eval("(get pixils/programs 'precise)");
+  auto spin_val = runtime.eval("(get pixils/programs 'spin)");
+  Pixils::Program& precise = Roo::obj<Pixils::Program>(*precise_val);
+  Pixils::Program& spin = Roo::obj<Pixils::Program>(*spin_val);
+  EXPECT_EQ(precise.frame_wait, Pixils::Program::FrameWait::PRECISE);
+  EXPECT_EQ(spin.frame_wait, Pixils::Program::FrameWait::SPIN);
+  EXPECT_EQ(runtime.eval("(get-in (get pixils/programs 'spin) [:frame-wait])")->to_string(),
+            ":spin");
+}
+
+TEST_F(DefProgramTest, frame_wait_rejects_unknown_keyword_and_wrong_type)
+{
+  EXPECT_THROW(runtime.eval("(pixils/defprogram app {:frame-wait :sleep})"), Roo::TypeError);
+  EXPECT_THROW(runtime.eval("(pixils/defprogram app {:frame-wait \"spin\"})"),
+               Roo::TypeError);
+}
+
 TEST_F(DefProgramTest, omitted_vsync_is_unspecified)
 {
   runtime.eval("(pixils/defprogram app {})");

@@ -315,6 +315,7 @@ namespace Pixils::Script
                                    {"theme", &Roo::Type::ANY},
                                    {"theme-variant", &Roo::Type::ANY},
                                    {"target-frame-rate", &Roo::Type::NUMBER},
+                                   {"frame-wait", &Roo::Type::KEYWORD},
                                    {"vsync", &Roo::Type::BOOL},
                                    {"virtual-gamepad", &Roo::Type::MAP},
                                    {"pointer", &Roo::Type::KEYWORD}});
@@ -371,6 +372,17 @@ namespace Pixils::Script
       {
         Roo::obj<Program>(*program).target_frame_rate =
           opts.i32(std::get<std::string>(MapKey::TARGET_FRAME_RATE->value));
+      }
+
+      if (opts.contains("frame-wait"))
+      {
+        auto wait = opts.str("frame-wait");
+        if (wait == "precise")
+          Roo::obj<Program>(*program).frame_wait = Program::FrameWait::PRECISE;
+        else if (wait == "spin")
+          Roo::obj<Program>(*program).frame_wait = Program::FrameWait::SPIN;
+        else
+          throw Roo::TypeError("Program :frame-wait must be :precise or :spin");
       }
 
       if (opts.contains("vsync"))
@@ -1272,7 +1284,8 @@ namespace Pixils::Script
                       (theme),
                       ("theme-variant", theme_variant),
                       (rw, "virtual-gamepad", virtual_gamepad),
-                      ("target-frame-rate", target_frame_rate));
+                      ("target-frame-rate", target_frame_rate),
+                      ("frame-wait", frame_wait));
 
   NOBJ_PROP_GET__METHOD(ProgramAdapter, name);
   NOBJ_PROP_GET_SET_ADAPTER__FIELD(ProgramAdapter, display, DisplayAdapter);
@@ -1330,6 +1343,12 @@ namespace Pixils::Script
   }
 
   NOBJ_PROP_GET__FIELD(ProgramAdapter, target_frame_rate);
+
+  NOBJ_PROP_GET(ProgramAdapter, frame_wait)
+  {
+    return Roo::keyword(get_object().frame_wait == Program::FrameWait::SPIN ? "spin"
+                                                                            : "precise");
+  }
 
   /* DisplayAdapter */
   NATIVE_ADAPTER_IMPL(DisplayAdapter, Display, &HostType::DISPLAY, (resolution));

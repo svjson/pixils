@@ -281,6 +281,9 @@ namespace Pixils::Script
      * presentation when the renderer supports it; when omitted, Pixils leaves
      * SDL's renderer setting unchanged. The `SDL_RENDER_VSYNC` environment hint
      * overrides `:vsync`. Frame pacing remains active independently.
+     * `:frame-wait` selects `:precise` (the default SDL precise delay) or
+     * `:spin` (a busy loop until the frame deadline) when the frame-rate limit
+     * is enabled.
      *
      * The resulting program is registered in `pixils/programs` under its
      * literal symbol name.
@@ -295,13 +298,14 @@ namespace Pixils::Script
      *    :theme ['pixils/windows-3 'game/layout]
      *    :theme-variant :dark
      *    :vsync true
+     *    :frame-wait :precise
      *    :target-frame-rate 60})
      * @endcode
      *
      * | Arg        | Description                                        |
      * | ---------- | -------------------------------------------------- |
      * | name       | Literal symbol naming the program.                 |
-     * | definition | Display, initial mode, theme, pointer, VSync, and pacing. |
+     * | definition | Display, initial mode, theme, pointer, VSync, and pacing options. |
      *
      * @return `nil` after registering the program.
      */
@@ -939,11 +943,17 @@ namespace Pixils::Script
                  Runtime::ModeComposition,
                  (render, update, interaction));
   /*! @brief Roo HostObject Adapter for Program */
-  NATIVE_ADAPTER(
-    ProgramAdapter,
-    Program,
-    (name, display, initial_mode, theme, theme_variant, virtual_gamepad, target_frame_rate),
-    (display, virtual_gamepad));
+  NATIVE_ADAPTER(ProgramAdapter,
+                 Program,
+                 (name,
+                  display,
+                  initial_mode,
+                  theme,
+                  theme_variant,
+                  virtual_gamepad,
+                  target_frame_rate,
+                  frame_wait),
+                 (display, virtual_gamepad));
   /*! @brief Roo HostObject Adapter for RenderContext */
   NATIVE_ADAPTER(RenderContextAdapter, RenderContext, (pixel_size, buffer_dim));
   /*! @brief Roo HostObject Adapter for Resolution */

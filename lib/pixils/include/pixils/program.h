@@ -29,6 +29,12 @@ namespace Pixils
    public:
     static constexpr int DEFAULT_TARGET_FRAME_RATE = 40;
 
+    enum class FrameWait
+    {
+      PRECISE,
+      SPIN
+    };
+
     Display display;
     std::string initial_mode;
     Roo::sptr_val initial_view_spec = Roo::Constant::NIL;
@@ -37,6 +43,7 @@ namespace Pixils
     bool pointer_visible = true;
     VirtualGamepadConfig virtual_gamepad;
     int target_frame_rate = DEFAULT_TARGET_FRAME_RATE;
+    FrameWait frame_wait = FrameWait::PRECISE;
     std::optional<bool> vsync = std::nullopt;
 
     Program(const std::string& name,
