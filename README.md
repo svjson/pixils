@@ -1976,6 +1976,48 @@ Mask composition uses temporary render targets. For a static large result,
 draw it once into a generated image with `pixils.resource/create-image!` and
 `:readback? false`, then render that generated image normally each frame.
 
+**`pixils.render/project-image!`**
+
+Draws an image as a plane in 3D space. The image may be a generated render
+target. Supply a plane pose and camera; Pixils handles projection, near-plane
+clipping, and mesh subdivision. Draw order remains the caller's choice.
+
+```roo
+(pixils.render/project-image! :scene/plane
+  {:plane {:position {:x 320 :y 180 :z 0}
+           :size {:w 640 :h 360}
+           :pivot {:x 320 :y 180}
+           :rotation {:yaw 0.4}}
+   :camera {:position {:x 320 :y 180 :z -180}
+            :center {:x 320 :y 180}
+            :focal-length 180}
+   :cell-size 16
+   :sampling :linear})
+```
+
+Coordinates use X right, Y down, and Z away from an unrotated camera. Angles
+are radians. The plane's position locates its pivot; size defaults to the
+image or optional `:source` crop. `:camera` also accepts `:orientation` and
+`:near-plane` (default 1). `:cell-size` controls the perspective approximation;
+smaller cells use more triangles. See [Projected images](docs/lib/pixils/architecture/image-projection.md)
+for the full coordinate and clipping contract.
+
+**`pixils.render/project-point`**
+
+Projects a plane-local point through the same pose and camera transform used
+by `project-image!`. It returns a screen `{:x ... :y ...}` point, or `nil` when
+the point is behind the near plane. The plane needs a position and may also
+specify a pivot and rotation; image size and texture resources are not needed.
+
+```roo
+(pixils.render/project-point {:x 20 :y 10}
+  {:plane {:position {:x 320 :y 180 :z 0}
+           :pivot {:x 20 :y 10}}
+   :camera {:position {:x 320 :y 180 :z -180}
+            :center {:x 320 :y 180}
+            :focal-length 180}})
+```
+
 ### Sound resources
 
 A mode can also declare sounds and music under `:resources`. Sounds are short effects

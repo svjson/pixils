@@ -39,6 +39,13 @@ namespace Pixils
 
   class Client
   {
+    enum class Tool
+    {
+      NONE,
+      CONSOLE,
+      FRAME_INFO
+    };
+
     struct GamepadConnection
     {
       SDL_Gamepad* handle = nullptr;
@@ -85,6 +92,8 @@ namespace Pixils
 
     void handle_keydown(SDL_KeyboardEvent& event);
     void handle_keyup(SDL_KeyboardEvent& event);
+    Tool bound_tool(const Roo::sptr_val& input) const;
+    void activate_tool(Tool tool);
     void add_gamepad(SDL_JoystickID instance_id);
     void remove_gamepad(SDL_JoystickID instance_id);
     bool has_physical_gamepad() const;

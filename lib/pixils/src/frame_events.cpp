@@ -28,68 +28,71 @@ namespace Pixils
         return Roo::Constant::NIL;
       }
     }
+  } // namespace
 
-    Roo::sptr_val gamepad_button_keyword(Uint8 button)
+  Roo::sptr_val gamepad_button_keyword(Uint8 button)
+  {
+    switch (static_cast<SDL_GamepadButton>(button))
     {
-      switch (static_cast<SDL_GamepadButton>(button))
-      {
-      case SDL_GAMEPAD_BUTTON_SOUTH:
-        return Roo::keyword("gamepad/south");
-      case SDL_GAMEPAD_BUTTON_EAST:
-        return Roo::keyword("gamepad/east");
-      case SDL_GAMEPAD_BUTTON_WEST:
-        return Roo::keyword("gamepad/west");
-      case SDL_GAMEPAD_BUTTON_NORTH:
-        return Roo::keyword("gamepad/north");
-      case SDL_GAMEPAD_BUTTON_BACK:
-        return Roo::keyword("gamepad/back");
-      case SDL_GAMEPAD_BUTTON_GUIDE:
-        return Roo::keyword("gamepad/guide");
-      case SDL_GAMEPAD_BUTTON_START:
-        return Roo::keyword("gamepad/start");
-      case SDL_GAMEPAD_BUTTON_LEFT_STICK:
-        return Roo::keyword("gamepad/left-stick");
-      case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
-        return Roo::keyword("gamepad/right-stick");
-      case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
-        return Roo::keyword("gamepad/left-shoulder");
-      case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
-        return Roo::keyword("gamepad/right-shoulder");
-      case SDL_GAMEPAD_BUTTON_DPAD_UP:
-        return Roo::keyword("gamepad/dpad-up");
-      case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
-        return Roo::keyword("gamepad/dpad-down");
-      case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
-        return Roo::keyword("gamepad/dpad-left");
-      case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
-        return Roo::keyword("gamepad/dpad-right");
-      case SDL_GAMEPAD_BUTTON_MISC1:
-        return Roo::keyword("gamepad/misc-1");
-      case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1:
-        return Roo::keyword("gamepad/right-paddle-1");
-      case SDL_GAMEPAD_BUTTON_LEFT_PADDLE1:
-        return Roo::keyword("gamepad/left-paddle-1");
-      case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2:
-        return Roo::keyword("gamepad/right-paddle-2");
-      case SDL_GAMEPAD_BUTTON_LEFT_PADDLE2:
-        return Roo::keyword("gamepad/left-paddle-2");
-      case SDL_GAMEPAD_BUTTON_TOUCHPAD:
-        return Roo::keyword("gamepad/touchpad");
-      case SDL_GAMEPAD_BUTTON_MISC2:
-        return Roo::keyword("gamepad/misc-2");
-      case SDL_GAMEPAD_BUTTON_MISC3:
-        return Roo::keyword("gamepad/misc-3");
-      case SDL_GAMEPAD_BUTTON_MISC4:
-        return Roo::keyword("gamepad/misc-4");
-      case SDL_GAMEPAD_BUTTON_MISC5:
-        return Roo::keyword("gamepad/misc-5");
-      case SDL_GAMEPAD_BUTTON_MISC6:
-        return Roo::keyword("gamepad/misc-6");
-      default:
-        return Roo::Constant::NIL;
-      }
+    case SDL_GAMEPAD_BUTTON_SOUTH:
+      return Roo::keyword("gamepad/south");
+    case SDL_GAMEPAD_BUTTON_EAST:
+      return Roo::keyword("gamepad/east");
+    case SDL_GAMEPAD_BUTTON_WEST:
+      return Roo::keyword("gamepad/west");
+    case SDL_GAMEPAD_BUTTON_NORTH:
+      return Roo::keyword("gamepad/north");
+    case SDL_GAMEPAD_BUTTON_BACK:
+      return Roo::keyword("gamepad/back");
+    case SDL_GAMEPAD_BUTTON_GUIDE:
+      return Roo::keyword("gamepad/guide");
+    case SDL_GAMEPAD_BUTTON_START:
+      return Roo::keyword("gamepad/start");
+    case SDL_GAMEPAD_BUTTON_LEFT_STICK:
+      return Roo::keyword("gamepad/left-stick");
+    case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
+      return Roo::keyword("gamepad/right-stick");
+    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
+      return Roo::keyword("gamepad/left-shoulder");
+    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
+      return Roo::keyword("gamepad/right-shoulder");
+    case SDL_GAMEPAD_BUTTON_DPAD_UP:
+      return Roo::keyword("gamepad/dpad-up");
+    case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
+      return Roo::keyword("gamepad/dpad-down");
+    case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
+      return Roo::keyword("gamepad/dpad-left");
+    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+      return Roo::keyword("gamepad/dpad-right");
+    case SDL_GAMEPAD_BUTTON_MISC1:
+      return Roo::keyword("gamepad/misc-1");
+    case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1:
+      return Roo::keyword("gamepad/right-paddle-1");
+    case SDL_GAMEPAD_BUTTON_LEFT_PADDLE1:
+      return Roo::keyword("gamepad/left-paddle-1");
+    case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2:
+      return Roo::keyword("gamepad/right-paddle-2");
+    case SDL_GAMEPAD_BUTTON_LEFT_PADDLE2:
+      return Roo::keyword("gamepad/left-paddle-2");
+    case SDL_GAMEPAD_BUTTON_TOUCHPAD:
+      return Roo::keyword("gamepad/touchpad");
+    case SDL_GAMEPAD_BUTTON_MISC2:
+      return Roo::keyword("gamepad/misc-2");
+    case SDL_GAMEPAD_BUTTON_MISC3:
+      return Roo::keyword("gamepad/misc-3");
+    case SDL_GAMEPAD_BUTTON_MISC4:
+      return Roo::keyword("gamepad/misc-4");
+    case SDL_GAMEPAD_BUTTON_MISC5:
+      return Roo::keyword("gamepad/misc-5");
+    case SDL_GAMEPAD_BUTTON_MISC6:
+      return Roo::keyword("gamepad/misc-6");
+    default:
+      return Roo::Constant::NIL;
     }
+  }
 
+  namespace
+  {
     Roo::sptr_val gamepad_axis_keyword(Uint8 axis)
     {
       switch (static_cast<SDL_GamepadAxis>(axis))

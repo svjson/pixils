@@ -17,11 +17,13 @@
 #include <pixils/display.h>
 #include <pixils/font_registry.h>
 #include <pixils/frame_events.h>
+#include <pixils/keyboard.h>
 #include <pixils/runtime/mode.h>
 #include <pixils/runtime/state.h>
 #include <pixils/runtime/view.h>
 #include <pixils/ui/view_geometry.h>
 
+#include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_render.h>
 #include <algorithm>
 #include <roo/exception.h>
@@ -112,6 +114,49 @@ namespace Pixils::Script
       auto opts = schema.bind(ctx, *value);
       return {opts.boolean("enabled", false),
               opts.boolean("disable-when-controller-connected", false)};
+    }
+
+    std::optional<std::string> parse_tool_binding(const Roo::sptr_val& binding)
+    {
+      if (!binding || binding->type == Roo::Value::Type::NIL) return std::nullopt;
+      if (binding->type != Roo::Value::Type::KEYWORD)
+        throw Roo::TypeError("Pixils tool binding must be a key or gamepad button keyword");
+
+      const auto [kind, name] = binding->qual();
+      if (kind == "key" && Keyboard::SYMBOL_TO_KEYCODE.contains(name))
+        return binding->str();
+      if (kind == "gamepad")
+      {
+        for (int button = 0; button < SDL_GAMEPAD_BUTTON_COUNT; ++button)
+        {
+          if (gamepad_button_keyword(static_cast<Uint8>(button))->str() == binding->str())
+            return binding->str();
+        }
+      }
+      throw Roo::TypeError("Unknown Pixils tool binding: " + binding->to_string());
+    }
+
+    Program::ToolBindings parse_pixils_tools(const Roo::sptr_val& value)
+    {
+      if (!value || value->type != Roo::Value::Type::MAP)
+        throw Roo::TypeError("Program :pixils-tools must be a map");
+
+      const auto keys = Roo::Dict::map_string_keys(*value);
+      for (const auto& key : keys)
+      {
+        if (key != "console" && key != "frame-info")
+          throw Roo::TypeError("Unknown Pixils tool: " + key);
+      }
+
+      Program::ToolBindings bindings;
+      if (keys.contains("console"))
+        bindings.console = parse_tool_binding(Roo::Dict::get_property(*value, "console"));
+      if (keys.contains("frame-info"))
+        bindings.frame_info = parse_tool_binding(Roo::Dict::get_property(*value, "frame-info"));
+      if (bindings.console && bindings.frame_info &&
+          *bindings.console == *bindings.frame_info)
+        throw Roo::TypeError("Pixils tools cannot share the same binding");
+      return bindings;
     }
 
     void set_runtime_map_key_property(Roo::sptr_val& target,
@@ -317,6 +362,7 @@ namespace Pixils::Script
                                    {"target-frame-rate", &Roo::Type::NUMBER},
                                    {"frame-wait", &Roo::Type::KEYWORD},
                                    {"vsync", &Roo::Type::BOOL},
+                                   {"pixils-tools", &Roo::Type::MAP},
                                    {"virtual-gamepad", &Roo::Type::MAP},
                                    {"pointer", &Roo::Type::KEYWORD}});
 
@@ -394,6 +440,11 @@ namespace Pixils::Script
       {
         Roo::obj<Program>(*program).virtual_gamepad =
           parse_virtual_gamepad_config(*ctx.ctx, opts.val("virtual-gamepad"));
+      }
+
+      if (opts.contains("pixils-tools"))
+      {
+        Roo::obj<Program>(*program).tool_bindings = parse_pixils_tools(opts.val("pixils-tools"));
       }
 
       set_runtime_map_key_property(programs, Roo::symbol(name), program);
@@ -1283,6 +1334,7 @@ namespace Pixils::Script
                       (display),
                       (theme),
                       ("theme-variant", theme_variant),
+                      ("pixils-tools", pixils_tools),
                       (rw, "virtual-gamepad", virtual_gamepad),
                       ("target-frame-rate", target_frame_rate),
                       ("frame-wait", frame_wait));
@@ -1335,6 +1387,17 @@ namespace Pixils::Script
                      Roo::boolean(config.enabled),
                      Roo::keyword("disable-when-controller-connected"),
                      Roo::boolean(config.disable_when_controller_connected)});
+  }
+
+  NOBJ_PROP_GET(ProgramAdapter, pixils_tools)
+  {
+    const auto& bindings = get_object().tool_bindings;
+    auto key = [](const std::optional<std::string>& binding) -> Roo::sptr_val
+    {
+      return binding ? Roo::keyword(*binding) : Roo::Constant::NIL;
+    };
+    return Roo::map({Roo::keyword("console"), key(bindings.console),
+                     Roo::keyword("frame-info"), key(bindings.frame_info)});
   }
 
   NOBJ_PROP_SET(ProgramAdapter, virtual_gamepad)

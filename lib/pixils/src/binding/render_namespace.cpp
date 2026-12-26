@@ -10,6 +10,7 @@
 #include <pixils/font_registry.h>
 #include <pixils/geom.h>
 #include <pixils/image_render.h>
+#include <pixils/image_projection.h>
 #include <pixils/runtime/text_rendering.h>
 #include <pixils/sdl_render.h>
 
@@ -1893,6 +1894,124 @@ namespace Pixils::Script
                              sampling};
       }
 
+      float projection_number(float number, const std::string& field)
+      {
+        if (!std::isfinite(number))
+          throw Roo::TypeError("project-image!: " + field + " must be finite");
+        return number;
+      }
+
+      Point3 projection_position(Roo::Context& ctx,
+                                 const Roo::sptr_val& value,
+                                 const std::string& field)
+      {
+        static Roo::MapSchema schema(
+          {{"x", &Roo::Type::NUMBER}, {"y", &Roo::Type::NUMBER}, {"z", &Roo::Type::NUMBER}},
+          {});
+        auto position = schema.bind(ctx, *value);
+        return {projection_number(position.f32("x"), field + " :x"),
+                projection_number(position.f32("y"), field + " :y"),
+                projection_number(position.f32("z"), field + " :z")};
+      }
+
+      Point projection_point(Roo::Context& ctx,
+                             const Roo::sptr_val& value,
+                             const std::string& field)
+      {
+        static Roo::MapSchema schema({{"x", &Roo::Type::NUMBER}, {"y", &Roo::Type::NUMBER}},
+                                     {});
+        auto point = schema.bind(ctx, *value);
+        return {projection_number(point.f32("x"), field + " :x"),
+                projection_number(point.f32("y"), field + " :y")};
+      }
+
+      Point3 projection_rotation(Roo::Context& ctx, const Roo::sptr_val& value)
+      {
+        if (!value || value->type == Roo::Value::Type::NIL) return {};
+        static Roo::MapSchema schema({},
+                                     {{"pitch", &Roo::Type::NUMBER},
+                                      {"yaw", &Roo::Type::NUMBER},
+                                      {"roll", &Roo::Type::NUMBER}});
+        auto rotation = schema.bind(ctx, *value);
+        return {projection_number(rotation.f32("pitch", 0), ":pitch"),
+                projection_number(rotation.f32("yaw", 0), ":yaw"),
+                projection_number(rotation.f32("roll", 0), ":roll")};
+      }
+
+      ImageProjection parse_image_projection(Roo::Context& ctx,
+                                             SDL_Texture* texture,
+                                             const Roo::sptr_val& value)
+      {
+        static Roo::MapSchema schema(
+          {{"plane", &Roo::Type::MAP}, {"camera", &Roo::Type::MAP}},
+          {{"source", &HostType::RECT},
+           {"cell-size", &Roo::Type::NUMBER},
+           {"sampling", &Roo::Type::KEYWORD}});
+        static Roo::MapSchema plane_schema({{"position", &Roo::Type::MAP}},
+                                           {{"size", &Roo::Type::MAP},
+                                            {"pivot", &Roo::Type::MAP},
+                                            {"rotation", &Roo::Type::MAP}});
+        static Roo::MapSchema size_schema(
+          {{"w", &Roo::Type::NUMBER}, {"h", &Roo::Type::NUMBER}},
+          {});
+        static Roo::MapSchema camera_schema(
+          {{"position", &Roo::Type::MAP},
+           {"center", &Roo::Type::MAP},
+           {"focal-length", &Roo::Type::NUMBER}},
+          {{"orientation", &Roo::Type::MAP}, {"near-plane", &Roo::Type::NUMBER}});
+        auto options = schema.bind(ctx, *value);
+        auto plane = plane_schema.bind(ctx, *options.val("plane"));
+        auto camera = camera_schema.bind(ctx, *options.val("camera"));
+
+        int texture_width = 0;
+        int texture_height = 0;
+        if (!get_texture_size(texture, &texture_width, &texture_height))
+          throw std::runtime_error("Failed to read projected image size");
+        SDL_FRect source{0,
+                         0,
+                         static_cast<float>(texture_width),
+                         static_cast<float>(texture_height)};
+        if (auto crop = options.optional_obj<Rect>("source"))
+          source = to_sdl_frect(crop->to_SDL_rect());
+        if (source.x < 0 || source.y < 0 || source.w <= 0 || source.h <= 0 ||
+            source.x + source.w > texture_width || source.y + source.h > texture_height)
+          throw Roo::TypeError("project-image!: :source must lie inside the image");
+
+        ImageProjection projection;
+        projection.source = source;
+        projection.texture_width = texture_width;
+        projection.texture_height = texture_height;
+        projection.plane.position =
+          projection_position(ctx, plane.val("position"), ":plane :position");
+        projection.plane.rotation = projection_rotation(ctx, plane.val("rotation"));
+        if (auto pivot = plane.val("pivot"); pivot && pivot->type != Roo::Value::Type::NIL)
+          projection.plane.pivot = projection_point(ctx, pivot, ":plane :pivot");
+        projection.plane.width = source.w;
+        projection.plane.height = source.h;
+        if (auto size = plane.val("size"); size && size->type != Roo::Value::Type::NIL)
+        {
+          auto dimensions = size_schema.bind(ctx, *size);
+          projection.plane.width = projection_number(dimensions.f32("w"), ":plane :size :w");
+          projection.plane.height =
+            projection_number(dimensions.f32("h"), ":plane :size :h");
+        }
+        projection.camera.position =
+          projection_position(ctx, camera.val("position"), ":camera :position");
+        projection.camera.orientation = projection_rotation(ctx, camera.val("orientation"));
+        projection.camera.center =
+          projection_point(ctx, camera.val("center"), ":camera :center");
+        projection.camera.focal_length =
+          projection_number(camera.f32("focal-length"), ":camera :focal-length");
+        projection.camera.near_plane =
+          projection_number(camera.f32("near-plane", 1), ":camera :near-plane");
+        projection.cell_size = projection_number(options.f32("cell-size", 16), ":cell-size");
+        if (projection.plane.width <= 0 || projection.plane.height <= 0 ||
+            projection.camera.focal_length <= 0 || projection.camera.near_plane <= 0 ||
+            projection.cell_size <= 0)
+          throw Roo::TypeError("project-image!: dimensions and distances must be positive");
+        return projection;
+      }
+
       std::optional<ImageMaskSpec> parse_image_mask(Roo::Context& ctx,
                                                     RenderContext& rc,
                                                     const Roo::sptr_val& value,
@@ -2202,6 +2321,82 @@ namespace Pixils::Script
       }
 
       return Roo::Constant::NIL;
+    }
+
+    /** ProjectImageBang - pixils.render/project-image! */
+    FUNC_IMPL(ProjectImageBang,
+              SIG((FN_ARGS((&Roo::Type::KEYWORD), (&Roo::Type::MAP)),
+                   EXEC_DISPATCH(&ProjectImageBang::exec_project_image))));
+
+    EXEC_BODY(ProjectImageBang, exec_project_image)
+    {
+      auto [bundle, key] = parse_resource_keyword(args[0]);
+      RenderContext& rc = Roo::obj<RenderContext>(*ctx.lookup(ID__PIXILS__RENDER_CONTEXT));
+      SDL_Texture* texture = rc.asset_registry->get_image(bundle, key);
+      if (!texture) return Roo::Constant::NIL;
+
+      ImageProjection projection = parse_image_projection(ctx, texture, args[1]);
+      std::optional<SDL_ScaleMode> sampling;
+      if (auto value = Roo::Dict::get_property(*args[1], "sampling");
+          value && value->type != Roo::Value::Type::NIL)
+      {
+        const std::string mode = value->str();
+        if (mode == "nearest")
+          sampling = SDL_SCALEMODE_NEAREST;
+        else if (mode == "linear")
+          sampling = SDL_SCALEMODE_LINEAR;
+        else
+          throw Roo::TypeError("project-image!: unsupported :sampling: " + mode);
+      }
+      render_projected_image(rc, texture, projection, sampling);
+      return Roo::Constant::NIL;
+    }
+
+    FUNC_IMPL(ProjectPoint,
+              SIG((FN_ARGS((&Roo::Type::MAP), (&Roo::Type::MAP)),
+                   EXEC_DISPATCH(&ProjectPoint::exec_project_point))));
+
+    EXEC_BODY(ProjectPoint, exec_project_point)
+    {
+      static Roo::MapSchema options_schema(
+        {{"plane", &Roo::Type::MAP}, {"camera", &Roo::Type::MAP}}, {});
+      static Roo::MapSchema plane_schema({{"position", &Roo::Type::MAP}},
+                                         {{"pivot", &Roo::Type::MAP},
+                                          {"rotation", &Roo::Type::MAP}});
+      static Roo::MapSchema camera_schema(
+        {{"position", &Roo::Type::MAP},
+         {"center", &Roo::Type::MAP},
+         {"focal-length", &Roo::Type::NUMBER}},
+        {{"orientation", &Roo::Type::MAP}, {"near-plane", &Roo::Type::NUMBER}});
+      auto options = options_schema.bind(ctx, *args[1]);
+      auto authored_plane = plane_schema.bind(ctx, *options.val("plane"));
+      auto authored_camera = camera_schema.bind(ctx, *options.val("camera"));
+      ImagePlane plane;
+      plane.position = projection_position(ctx, authored_plane.val("position"),
+                                           ":plane :position");
+      plane.rotation = projection_rotation(ctx, authored_plane.val("rotation"));
+      if (auto pivot = authored_plane.val("pivot");
+          pivot && pivot->type != Roo::Value::Type::NIL)
+        plane.pivot = projection_point(ctx, pivot, ":plane :pivot");
+      ProjectionCamera camera;
+      camera.position = projection_position(ctx, authored_camera.val("position"),
+                                            ":camera :position");
+      camera.orientation = projection_rotation(ctx, authored_camera.val("orientation"));
+      camera.center = projection_point(ctx, authored_camera.val("center"),
+                                       ":camera :center");
+      camera.focal_length = projection_number(authored_camera.f32("focal-length"),
+                                              ":camera :focal-length");
+      camera.near_plane = projection_number(authored_camera.f32("near-plane", 1),
+                                            ":camera :near-plane");
+      if (camera.focal_length <= 0 || camera.near_plane <= 0)
+        throw Roo::TypeError("project-point: camera distances must be positive");
+      auto screen = Pixils::project_point(projection_point(ctx, args[0], "point"),
+                                          plane, camera);
+      if (!screen) return Roo::Constant::NIL;
+      auto result = Roo::map({});
+      Roo::Dict::set_property(result, Roo::keyword("x"), Roo::number(screen->x));
+      Roo::Dict::set_property(result, Roo::keyword("y"), Roo::number(screen->y));
+      return result;
     }
 
     FUNC_IMPL(
@@ -3014,6 +3209,8 @@ namespace Pixils::Script
   {
     values.emplace(FN__ONTO_IMAGE_BANG, Function::RenderOntoImageBang::make());
     values.emplace(FN__DRAW_IMAGE_BANG, Function::DrawImageBang::make());
+    values.emplace(FN__PROJECT_IMAGE_BANG, Function::ProjectImageBang::make());
+    values.emplace(FN__PROJECT_POINT, Function::ProjectPoint::make());
     values.emplace(FN__DRAW_IMAGES_BANG, Function::DrawImagesBang::make());
     values.emplace(FN__DRAW_CIRCLE_BANG, Function::DrawCircleBang::make());
     values.emplace(FN__DRAW_ELLIPSE_BANG, Function::DrawEllipseBang::make());

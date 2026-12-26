@@ -13,6 +13,8 @@ namespace Pixils::Script
 
   inline constexpr std::string_view FN__ONTO_IMAGE_BANG = "onto-image!";
   inline constexpr std::string_view FN__DRAW_IMAGE_BANG = "image!";
+  inline constexpr std::string_view FN__PROJECT_IMAGE_BANG = "project-image!";
+  inline constexpr std::string_view FN__PROJECT_POINT = "project-point";
   inline constexpr std::string_view FN__DRAW_IMAGES_BANG = "images!";
   inline constexpr std::string_view FN__DRAW_CIRCLE_BANG = "circle!";
   inline constexpr std::string_view FN__DRAW_ELLIPSE_BANG = "ellipse!";
@@ -146,6 +148,48 @@ namespace Pixils::Script
      * @return nil
      */
     FUNC(DrawImageBang, draw_img);
+    /**
+     * @brief Draw an image on a perspective-projected world plane.
+     *
+     * `:plane` requires `:position {:x :y :z}`. Its optional `:size` defaults
+     * to the source image size, and `:pivot {:x :y}` defaults to its top-left.
+     * `:rotation` accepts `:pitch`, `:yaw`, and `:roll` in radians. Rotations
+     * apply in that order around the plane pivot. The pivot's world position
+     * is `:position`.
+     *
+     * `:camera` requires `:position {:x :y :z}`, `:center {:x :y}`, and a
+     * positive `:focal-length`. Its optional `:orientation` uses the same
+     * angle names and order. `:near-plane` defaults to 1. Positive X points
+     * right, positive Y down, and positive Z away from an unrotated camera.
+     * Geometry closer than the near plane is clipped.
+     *
+     * `:source` crops the image in image pixels. `:cell-size` is the maximum
+     * mesh cell size in plane units (default 16). Mesh subdivision approximates
+     * perspective-correct texture mapping using SDL's affine triangles.
+     * `:sampling` accepts `:nearest` or `:linear`.
+     *
+     * Args:
+     *   image: Qualified keyword for an existing image resource.
+     *   options: Plane, camera, and optional source and sampling settings.
+     * Returns:
+     *   Nil.
+     */
+    FUNC(ProjectImageBang, project_image);
+    /**
+     * @brief Project a plane-local point through the image projection camera.
+     *
+     * `:plane` accepts the same position, pivot, and rotation as
+     * `project-image!`. `:camera` accepts the same position, center,
+     * orientation, focal length, and near plane. The point is in local plane
+     * coordinates before its pivot and rotation are applied.
+     *
+     * Args:
+     *   point: Local `{:x ... :y ...}` coordinate.
+     *   options: `{:plane ... :camera ...}` projection settings.
+     * Returns:
+     *   Screen `{:x ... :y ...}`, or nil behind the near plane.
+     */
+    FUNC(ProjectPoint, project_point);
     /**
      * @brief Draw many copies of one image resource.
      *

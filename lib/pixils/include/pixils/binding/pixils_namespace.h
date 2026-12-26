@@ -283,7 +283,11 @@ namespace Pixils::Script
      * overrides `:vsync`. Frame pacing remains active independently.
      * `:frame-wait` selects `:precise` (the default SDL precise delay) or
      * `:spin` (a busy loop until the frame deadline) when the frame-rate limit
-     * is enabled.
+     * is enabled. `:pixils-tools` assigns one `:key/...` or `:gamepad/...`
+     * button to each built-in tool: `:console` and `:frame-info`. Omitted tools
+     * keep their F10 and F11 bindings; an explicit `nil` removes a binding.
+     * A configured binding replaces its default and is consumed before game
+     * input. Keyboard repeats do not toggle tools again.
      *
      * The resulting program is registered in `pixils/programs` under its
      * literal symbol name.
@@ -299,13 +303,14 @@ namespace Pixils::Script
      *    :theme-variant :dark
      *    :vsync true
      *    :frame-wait :precise
+     *    :pixils-tools {:frame-info :gamepad/back}
      *    :target-frame-rate 60})
      * @endcode
      *
      * | Arg        | Description                                        |
      * | ---------- | -------------------------------------------------- |
      * | name       | Literal symbol naming the program.                 |
-     * | definition | Display, initial mode, theme, pointer, VSync, and pacing options. |
+     * | definition | Display, initial mode, theme, pointer, pacing, and tool options. |
      *
      * @return `nil` after registering the program.
      */
@@ -950,6 +955,7 @@ namespace Pixils::Script
                   initial_mode,
                   theme,
                   theme_variant,
+                  pixils_tools,
                   virtual_gamepad,
                   target_frame_rate,
                   frame_wait),

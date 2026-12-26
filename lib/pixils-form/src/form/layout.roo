@@ -6,6 +6,23 @@
 (def LAYOUT-VECTOR-TYPES
   [:row :group :section :form :field :selection :action])
 
+(def rect-layout
+  "Standard two-row form layout for an x/y/w/h rectangle."
+  {:layout [[:row [:field :x] [:field :y]]
+            [:row [:field :w] [:field :h]]]
+   :text {:x "X:" :y "Y:" :w "Width:" :h "Height:"}
+   :row-style {:width :fill
+               :height :shrink
+               :layout {:direction :row
+                        :align-items :center
+                        :gap 10}}
+   :field-style {:width :fill
+                 :height :shrink
+                 :layout {:direction :row
+                          :align-items :center
+                          :gap 5}}
+   :field-label-style {:width 54}})
+
 (defun layout-config? [layout]
   (and (map? layout)
        (or (contains? layout :root)

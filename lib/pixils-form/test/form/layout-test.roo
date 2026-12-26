@@ -1,6 +1,26 @@
 (ns pixils.form.layout-test
   (:require proof.core
+            [pixils.form :as form]
             [pixils.form.layout :as layout]))
+
+(deftest rect-layout/renders-labeled-fields-in-two-rows
+  (let [schema {:type :object
+                :fields {:x {:type :integer}
+                         :y {:type :integer}
+                         :w {:type :integer}
+                         :h {:type :integer}}}
+        view (form/make (merge layout/rect-layout
+                               {:schema schema
+                                :value {:x 1 :y 2 :w 3 :h 4}}))
+        rows (-> view :children head :children head :children)]
+    (is (= [[:x :y] [:w :h]]
+           (for [row rows]
+             (for [field (:children row)]
+               (get-in field [:state :field-id])))))
+    (is (= [["X:" "Y:"] ["Width:" "Height:"]]
+           (for [row rows]
+             (for [field (:children row)]
+               (get-in field [:children 0 :state :value])))))))
 
 
 

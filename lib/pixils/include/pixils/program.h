@@ -35,6 +35,12 @@ namespace Pixils
       SPIN
     };
 
+    struct ToolBindings
+    {
+      std::optional<std::string> console = "key/F10";
+      std::optional<std::string> frame_info = "key/F11";
+    };
+
     Display display;
     std::string initial_mode;
     Roo::sptr_val initial_view_spec = Roo::Constant::NIL;
@@ -42,6 +48,7 @@ namespace Pixils
     std::optional<std::string> theme_variant = std::nullopt;
     bool pointer_visible = true;
     VirtualGamepadConfig virtual_gamepad;
+    ToolBindings tool_bindings;
     int target_frame_rate = DEFAULT_TARGET_FRAME_RATE;
     FrameWait frame_wait = FrameWait::PRECISE;
     std::optional<bool> vsync = std::nullopt;

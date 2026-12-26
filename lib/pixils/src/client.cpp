@@ -176,10 +176,15 @@ namespace Pixils
           reconcile_virtual_gamepad();
           break;
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-          events.do_gamepad_button_down(gamepad_source(event.gbutton.which), event.gbutton);
+          if (auto tool = bound_tool(gamepad_button_keyword(event.gbutton.button));
+              tool != Tool::NONE)
+            activate_tool(tool);
+          else
+            events.do_gamepad_button_down(gamepad_source(event.gbutton.which), event.gbutton);
           break;
         case SDL_EVENT_GAMEPAD_BUTTON_UP:
-          events.do_gamepad_button_up(gamepad_source(event.gbutton.which), event.gbutton);
+          if (bound_tool(gamepad_button_keyword(event.gbutton.button)) == Tool::NONE)
+            events.do_gamepad_button_up(gamepad_source(event.gbutton.which), event.gbutton);
           break;
         case SDL_EVENT_GAMEPAD_AXIS_MOTION:
           events.do_gamepad_axis_motion(gamepad_source(event.gaxis.which), event.gaxis);
@@ -434,34 +439,18 @@ namespace Pixils
 
   void Client::handle_keydown(SDL_KeyboardEvent& key_event)
   {
-    switch (key_event.key)
+    if (auto tool = bound_tool(Keyboard::key_event_to_roo_key(key_event));
+        tool != Tool::NONE)
     {
-    case SDLK_F10:
-      if (this->console->get_open_state() == ConsoleOverlay::State::CLOSED ||
-          this->console->get_open_state() == ConsoleOverlay::State::CLOSING)
-      {
-        this->console->open();
-      }
-      else
-      {
-        this->console->close();
-      }
-      break;
-    case SDLK_F11:
-      stats_overlay_visible = !stats_overlay_visible;
-      break;
-    default:
-      if (this->console->get_open_state() == ConsoleOverlay::State::OPEN ||
-          this->console->get_open_state() == ConsoleOverlay::State::CLOSING)
-      {
-        this->console->on_keydown(key_event);
-      }
-      else
-      {
-        events.do_key_down(key_event);
-      }
-      break;
+      if (!key_event.repeat) activate_tool(tool);
+      return;
     }
+
+    if (this->console->get_open_state() == ConsoleOverlay::State::OPEN ||
+        this->console->get_open_state() == ConsoleOverlay::State::CLOSING)
+      this->console->on_keydown(key_event);
+    else
+      events.do_key_down(key_event);
   }
 
   SDL_Cursor* Client::system_cursor(UI::SystemCursor cursor)
@@ -751,8 +740,34 @@ namespace Pixils
 
   void Client::handle_keyup(SDL_KeyboardEvent& key_event)
   {
-
+    if (bound_tool(Keyboard::key_event_to_roo_key(key_event)) != Tool::NONE) return;
     events.do_key_up(key_event);
+  }
+
+  Client::Tool Client::bound_tool(const Roo::sptr_val& input) const
+  {
+    if (!program || !input || input->type != Roo::Value::Type::KEYWORD) return Tool::NONE;
+    const auto& bindings = program->tool_bindings;
+    if (bindings.console && input->str() == *bindings.console) return Tool::CONSOLE;
+    if (bindings.frame_info && input->str() == *bindings.frame_info)
+      return Tool::FRAME_INFO;
+    return Tool::NONE;
+  }
+
+  void Client::activate_tool(Tool tool)
+  {
+    if (tool == Tool::CONSOLE)
+    {
+      if (console->get_open_state() == ConsoleOverlay::State::CLOSED ||
+          console->get_open_state() == ConsoleOverlay::State::CLOSING)
+        console->open();
+      else
+        console->close();
+    }
+    else if (tool == Tool::FRAME_INFO)
+    {
+      stats_overlay_visible = !stats_overlay_visible;
+    }
   }
 
   void Client::add_gamepad(SDL_JoystickID instance_id)

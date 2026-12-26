@@ -1054,6 +1054,130 @@ TEST_F(RenderTest, images_draws_supported_entries_as_single_geometry_operation)
   EXPECT_EQ(ops[0].index_count, 12);
 }
 
+TEST_F(RenderTest, project_image_draws_parallel_plane_at_image_size)
+{
+  SDL3Mock::prepared_surfaces["./plane.png"] = {64, 32};
+  runtime.eval(R"(
+    (pixils/defbundle art {:images {:plane "plane.png"}})
+    (pixils/defmode test-mode {
+      :render (fn [state ctx]
+                (pixils.render/project-image! :art/plane
+                  {:plane {:position {:x 0 :y 0 :z 0}}
+                   :camera {:position {:x 32 :y 16 :z -100}
+                            :center {:x 32 :y 16}
+                            :focal-length 100}}))
+    })
+  )");
+  session.push_mode("test-mode", Roo::Constant::NIL);
+
+  ASSERT_NO_THROW(session.render_mode());
+  const auto& ops = render_target()->render_ops;
+  ASSERT_EQ(ops.size(), 1u);
+  EXPECT_EQ(ops[0].type, RenderOpType::RENDER_GEOMETRY);
+  EXPECT_EQ(ops[0].rendered_rect.x, 0);
+  EXPECT_EQ(ops[0].rendered_rect.y, 0);
+  EXPECT_EQ(ops[0].rendered_rect.w, 64);
+  EXPECT_EQ(ops[0].rendered_rect.h, 32);
+  EXPECT_EQ(ops[0].vertex_count, 4);
+  EXPECT_EQ(ops[0].index_count, 6);
+}
+
+TEST_F(RenderTest, project_point_uses_the_same_plane_and_camera_contract)
+{
+  auto projected = runtime.eval(R"(
+    (pixils.render/project-point {:x 20 :y 10}
+      {:plane {:position {:x 200 :y 100 :z 100}
+               :pivot {:x 20 :y 10}}
+       :camera {:position {:x 32 :y 16 :z -100}
+                :center {:x 32 :y 16}
+                :focal-length 100}})
+  )");
+  auto x = Roo::Dict::get_property(projected, Roo::keyword("x"));
+  auto y = Roo::Dict::get_property(projected, Roo::keyword("y"));
+
+  ASSERT_TRUE(x);
+  ASSERT_TRUE(y);
+  EXPECT_EQ(x->num().get_int(), 116);
+  EXPECT_EQ(y->num().get_int(), 58);
+
+  auto hidden = runtime.eval(R"(
+    (pixils.render/project-point {:x 20 :y 10}
+      {:plane {:position {:x 200 :y 100 :z 100}}
+       :camera {:position {:x 32 :y 16 :z 200}
+                :center {:x 32 :y 16}
+                :focal-length 100}})
+  )");
+  EXPECT_EQ(hidden, Roo::Constant::NIL);
+}
+
+TEST_F(RenderTest, project_image_restores_sampling_after_draw)
+{
+  SDL3Mock::prepared_surfaces["./plane.png"] = {64, 32};
+  runtime.eval(R"(
+    (pixils/defbundle art {:images {:plane "plane.png"}})
+    (pixils/defmode test-mode {
+      :render (fn [state ctx]
+                (pixils.render/project-image! :art/plane
+                  {:plane {:position {:x 0 :y 0 :z 0}}
+                   :camera {:position {:x 32 :y 16 :z -100}
+                            :center {:x 32 :y 16}
+                            :focal-length 100}
+                   :sampling :linear}))
+    })
+  )");
+  session.push_mode("test-mode", Roo::Constant::NIL);
+  SDL_Texture* texture = render_ctx.asset_registry->get_image("art", "plane");
+  ASSERT_NE(texture, nullptr);
+  ASSERT_NO_THROW(session.render_mode());
+  EXPECT_EQ(texture->scale_mode, SDL_SCALEMODE_NEAREST);
+}
+
+TEST_F(RenderTest, project_image_draws_generated_render_target)
+{
+  runtime.eval(R"(
+    (pixils.resource/create-bundle! :generated)
+    (pixils.resource/create-image! :generated/plane
+      {:size {:w 64 :h 32} :readback? false}
+      (fn [] nil))
+    (pixils/defmode test-mode {
+      :render (fn [state ctx]
+                (pixils.render/onto-image! :generated/plane
+                  {:clear "#00000000"}
+                  (fn []
+                    (pixils.render/rect! {:x 4 :y 4 :w 8 :h 8}
+                                         {:fill true :color "#ff0000"})))
+                (pixils.render/project-image! :generated/plane
+                  {:plane {:position {:x 0 :y 0 :z 0}}
+                   :camera {:position {:x 32 :y 16 :z -100}
+                            :center {:x 32 :y 16}
+                            :focal-length 100}}))
+    })
+  )");
+  session.push_mode("test-mode", Roo::Constant::NIL);
+
+  ASSERT_NO_THROW(session.render_mode());
+  const auto& ops = render_target()->render_ops;
+  ASSERT_EQ(ops.size(), 1u);
+  EXPECT_EQ(ops[0].type, RenderOpType::RENDER_GEOMETRY);
+  EXPECT_EQ(ops[0].rendered_rect.w, 64);
+  EXPECT_EQ(ops[0].rendered_rect.h, 32);
+}
+
+TEST_F(RenderTest, project_image_rejects_nonpositive_focal_length)
+{
+  SDL3Mock::prepared_surfaces["./plane.png"] = {64, 32};
+  runtime.eval("(pixils/defbundle art {:images {:plane \"plane.png\"}})");
+
+  EXPECT_THROW(runtime.eval(R"(
+    (pixils.render/project-image! :art/plane
+      {:plane {:position {:x 0 :y 0 :z 0}}
+       :camera {:position {:x 32 :y 16 :z -100}
+                :center {:x 32 :y 16}
+                :focal-length 0}})
+  )"),
+               Roo::TypeError);
+}
+
 TEST_F(RenderTest, images_separates_entries_with_different_sampling)
 {
   SDL3Mock::prepared_surfaces["./tiles.png"] = {32, 16};

@@ -8,6 +8,8 @@
 
 namespace Pixils
 {
+  Roo::sptr_val gamepad_button_keyword(Uint8 button);
+
   struct GamepadTransition
   {
     enum class Kind
